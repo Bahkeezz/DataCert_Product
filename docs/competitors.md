@@ -1,0 +1,21 @@
+# Competitor Analysis & Market Landscape
+
+## Verified Competitor Table
+
+| # | Name and link | Who it serves | Price (Verified Nov 2026) | One strength / one weakness | I checked it? (Yes / UNVERIFIED) |
+| :-: | :--- | :--- | :--- | :--- | :-: |
+| 1 | [KoboToolbox](https://www.kobotoolbox.org/pricing/) (Direct, Nigeria) | NGOs, UN agencies, universities, and agri-M&E teams running offline mobile surveys | **Nonprofit:** Free Community (5,000 sub/mo, 1 GB); Pro $159/mo ($129 annual); Teams $289/mo ($249 annual).<br>**For-profit:** Starter $25/mo ($21 annual); Community $99/mo ($88 annual); Pro $199/mo ($166 annual). | **Strength:** Free or low-cost offline XLSForm collection with unlimited projects and REST API.<br>**Weakness:** No automated 6-dimension DQA percentage score, spot/back-check engine, or payment clearance. | **Yes** |
+| 2 | [SurveyCTO](https://www.surveycto.com/plans/) (Direct, International/US) | Research orgs, universities, NGOs, and M&E firms running rigorous field surveys | Basic $250/mo ($225 annual, 10 GB); Pro $350/mo ($315 annual, 25 GB); Advanced $700/mo ($630 annual, unlimited storage); Enterprise custom. Extra 1,000 submissions: $100. | **Strength:** Mature quality checks including speed limits, GPS capture, audio audits, and back-check tools.<br>**Weakness:** Expensive per-project tiers and only checks SurveyCTO data, not Kobo, Google, Zoho, or Athena. | **Yes** |
+| 3 | [CommCare by Dimagi](https://commcare.dimagi.com/pricing/) (Direct, Frontline) | Frontline health, agricultural extension, and social programs tracking cases offline | Free Edition (testing); Standard $100/mo (50 users); Pro $500/mo (250 users); Advanced $1,000/mo (500 users); Enterprise $4,000+/mo (all billed annually; unlimited submissions). | **Strength:** Strong offline case management and worker-level tracking across frontline teams.<br>**Weakness:** Per-user pricing scales fast, requires leaving Kobo, and has no multi-source readiness score or payout gate. | **Yes** |
+| 4 | [ActivityInfo](https://www.activityinfo.org/about/pricing/index.html) (Direct, International/NL) | NGOs, UN clusters, and multi-partner M&E programs managing indicator databases | Solo from EUR 545/yr (1 user, 1 database); Programme from EUR 3,700/yr (5 full + 15 basic users, unlimited databases); Enterprise custom (min. 250 users, from EUR 55/user/yr). | **Strength:** Flexible relational databases, role-based access, and validating spreadsheet importer.<br>**Weakness:** Built for aggregate indicator reporting, not row-level enumerator fraud, spot/back checks, or FBA error reports. | **Yes** |
+| 5 | [Microsoft Excel + WhatsApp / IPA Scripts](https://github.com/PovertyAction/high-frequency-checks) (Indirect, Status Quo) | Most M&E officers, data analysts, and field supervisors in Nigeria cleaning exports manually | Excel is already licensed under Microsoft 365 (1,048,576 row limit). The IPA High-Frequency Checks Stata template is free (MIT license), but Stata itself requires a paid license. | **Strength:** Familiar, flexible, and requires no new software procurement.<br>**Weakness:** Slow, manual, error-prone (about 94% of audited spreadsheets have errors), and gives no objective DQA percentage score or payment clearance trail. | **Yes** |
+
+---
+
+## Required Answers
+
+### 1. One detail the AI got wrong / could not support
+In an earlier AI draft, KoboToolbox's Professional plan for nonprofits was incorrectly listed as $21 to $25 per month because the AI relied on search summaries instead of reading the live pricing table. By checking KoboToolbox's live pricing page directly, I confirmed that $21 to $25 per month is actually the for-profit Starter plan (1,000 submissions/mo), whereas Nonprofit Professional is $159 per month ($129 per month billed annually) and Nonprofit Community is Free (5,000 submissions/mo).
+
+### 2. The gap
+Unlike SurveyCTO and KoboToolbox, which only handle single-tool data collection and leave post-collection auditing to manual spreadsheets, DataCert will certify Kobo, Google, and Zoho forms as Field-Ready before deployment, generate an exact Excel-verifiable DQA Readiness Score (0 to 100%), integrate 20% spot checks and 10% back checks, and issue itemized FBA Error Reports and an auditable Payment Clearance Report for Operations and Finance.
