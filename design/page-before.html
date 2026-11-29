@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DataCert - Upload Survey Dataset</title>
+  <style>
+    body {
+      background-color: #ffffff;
+      margin: 0;
+      padding: 3px 4px 6px 2px;
+    }
+
+    .brand-title {
+      font-family: "Times New Roman", Times, serif;
+      font-size: 21px;
+      font-weight: bold;
+      text-decoration: underline;
+      color: #444444;
+      text-align: left;
+      margin: 2px 0 1px 5px;
+    }
+
+    h1.heading-one {
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 27px;
+      font-weight: 800;
+      color: #000000;
+      text-align: center;
+      margin: 3px 14px 2px 2px;
+      line-height: 1.05;
+    }
+
+    h2.heading-two {
+      font-family: "Times New Roman", Times, serif;
+      font-size: 26px;
+      font-weight: bold;
+      color: #111111;
+      text-align: left;
+      margin: 2px 2px 3px 18px;
+      line-height: 1.05;
+    }
+
+    .description {
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 12px;
+      color: #999999;
+      background-color: #ffffff;
+      text-align: center;
+      margin: 2px 26px 5px 3px;
+      line-height: 1.2;
+    }
+
+    .upload-box {
+      border: 2px dashed #aaaaaa;
+      background-color: #ffffff;
+      padding: 7px 4px 6px 8px;
+      margin: 3px 24px 4px 4px;
+      text-align: center;
+      font-family: "Times New Roman", Times, serif;
+    }
+
+    .upload-box label {
+      display: block;
+      font-family: "Times New Roman", Times, serif;
+      font-size: 15px;
+      color: #999999;
+      margin-bottom: 3px;
+      text-align: left;
+    }
+
+    .upload-box input[type="file"] {
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 11px;
+      color: #888888;
+      width: 96%;
+    }
+
+    .upload-hint {
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 11px;
+      color: #999999;
+      margin: 2px 0 0 0;
+      text-align: right;
+    }
+
+    .field-project {
+      margin: 3px 2px 3px 19px;
+      text-align: left;
+    }
+
+    .field-project label {
+      display: block;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 13px;
+      color: #999999;
+      margin-bottom: 1px;
+    }
+
+    .field-project input[type="text"] {
+      font-family: "Times New Roman", Times, serif;
+      font-size: 14px;
+      width: 90%;
+      padding: 4px 3px;
+      border: 1px solid #999999;
+      color: #666666;
+    }
+
+    .field-key {
+      margin: 2px 10px 5px 2px;
+      text-align: center;
+    }
+
+    .field-key label {
+      display: block;
+      font-family: "Times New Roman", Times, serif;
+      font-size: 15px;
+      color: #999999;
+      margin-bottom: 1px;
+      text-align: center;
+    }
+
+    .field-key select {
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 13px;
+      width: 78%;
+      padding: 4px 2px;
+      border: 2px solid #888888;
+      color: #555555;
+      margin-left: 14px;
+    }
+
+    .actions-area {
+      margin: 5px 4px 2px 3px;
+    }
+
+    .btn-run {
+      display: block;
+      width: 84%;
+      margin: 3px 0 4px 4px;
+      padding: 10px 6px;
+      background-color: #00b800;
+      color: #ffffff;
+      font-family: "Times New Roman", Times, serif;
+      font-size: 18px;
+      font-weight: bold;
+      border: 2px solid #005500;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .btn-clear {
+      display: block;
+      width: 92%;
+      margin: 2px 0 4px 20px;
+      padding: 10px 8px;
+      background-color: #ff1a1a;
+      color: #ffffff;
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 17px;
+      font-weight: 800;
+      border: 2px solid #800000;
+      text-align: center;
+      cursor: pointer;
+    }
+
+    .btn-rules {
+      display: block;
+      width: 79%;
+      margin: 2px 12px 4px 8px;
+      padding: 10px 6px;
+      background-color: #ff8800;
+      color: #ffffff;
+      font-family: "Times New Roman", Times, serif;
+      font-size: 18px;
+      font-weight: bold;
+      border: 2px solid #0033cc;
+      text-align: center;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="brand-title">DataCert</div>
+
+  <h1 class="heading-one">Survey Data Quality Checker</h1>
+  <h2 class="heading-two">Upload Your Kobo or Excel File</h2>
+
+  <p class="description">
+    Upload your field survey dataset (.xlsx or .csv) to score data completeness, check Nigerian phone validity, flag duplicate submissions, and generate agent error reports before analysis.
+  </p>
+
+  <form action="#" method="post" onsubmit="return false;">
+    <div class="upload-box">
+      <label for="survey-file">Choose Kobo or Excel Survey File:</label>
+      <input type="file" id="survey-file" name="survey-file" accept=".xlsx,.xls,.csv">
+      <div class="upload-hint">Formats: .xlsx, .xls, .csv</div>
+    </div>
+
+    <div class="field-project">
+      <label for="project-name">Project Name</label>
+      <input type="text" id="project-name" name="project-name" placeholder="e.g. Kano Wet Season Maize Survey">
+    </div>
+
+    <div class="field-key">
+      <label for="unique-key">Unique Key</label>
+      <select id="unique-key" name="unique-key">
+        <option value="farmer_id">Farmer ID</option>
+        <option value="farmer_phone">Farmer Phone</option>
+        <option value="email">Email</option>
+      </select>
+    </div>
+
+    <div class="actions-area">
+      <button type="submit" class="btn-run">Run DQA Check</button>
+      <button type="reset" class="btn-clear">Clear Form</button>
+      <button type="button" class="btn-rules">View Sample Rules</button>
+    </div>
+  </form>
+</body>
+</html>
