@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Check Survey Form | DataCert</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <div class="app-shell">
+    <nav class="dc-navbar dc-navbar-compact" aria-label="DataCert primary navigation">
+      <a href="01-form-checker.html" class="nav-brand-link">
+        <img src="../logo.svg" alt="DataCert Home" class="nav-logo">
+      </a>
+      <ul class="nav-links">
+        <li><a href="01-form-checker.html" class="nav-link" aria-current="page">Form Checker</a></li>
+        <li><a href="02-upload-data.html" class="nav-link">Upload Data</a></li>
+        <li><a href="03-dqa-score.html" class="nav-link">DQA Score</a></li>
+        <li><a href="04-clearance-report.html" class="nav-link">Clearance</a></li>
+      </ul>
+    </nav>
+
+    <main id="main-content" class="app-main" tabindex="-1">
+      <header class="screen-header">
+        <h1 class="screen-title">Check Survey Form</h1>
+        <p class="screen-lead">
+          Audit your draft KoboToolbox, Google Forms, or Zoho Forms file before deployment so agents collect clean records from day one.
+        </p>
+      </header>
+
+      <form action="02-upload-data.html" method="get" class="app-main">
+        <section class="screen-card" aria-labelledby="upload-form-heading">
+          <h2 id="upload-form-heading" class="screen-card-title">Draft Form File</h2>
+          <div class="stack-fields">
+            <div class="field-group">
+              <label for="form-platform" class="field-label">Form Platform</label>
+              <select id="form-platform" name="form-platform" class="select-input">
+                <option value="kobotoolbox">KoboToolbox (XLSForm)</option>
+                <option value="google_forms">Google Forms</option>
+                <option value="zoho_forms">Zoho Forms</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="xlsform-file" class="field-label">Upload draft form schema or XLSForm (.xlsx, .csv, .json)</label>
+              <input
+                type="file"
+                id="xlsform-file"
+                name="xlsform-file"
+                class="file-input"
+                accept=".xlsx,.xls,.csv,.json"
+                aria-describedby="xlsform-hint"
+              >
+              <p id="xlsform-hint" class="field-hint">Checks required columns, Nigerian phone rules, and Agent-ID constraints before fieldwork begins.</p>
+            </div>
+          </div>
+        </section>
+
+        <section class="screen-card" aria-labelledby="readiness-preview-heading">
+          <h2 id="readiness-preview-heading" class="screen-card-title">Readiness Checklist Preview</h2>
+          <ul class="checklist-list">
+            <li class="checklist-item">
+              <div class="checklist-item-body">
+                <span class="checklist-item-name">1. Agent-ID Gate</span>
+                <p class="checklist-item-detail">Verifies agent IDs match an approved enumerator list rather than free-text entry.</p>
+              </div>
+              <span class="badge badge-success">
+                <svg class="badge-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M13.3 4.3L6.5 11.1L2.7 7.3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span>Required</span>
+              </span>
+            </li>
+
+            <li class="checklist-item">
+              <div class="checklist-item-body">
+                <span class="checklist-item-name">2. Tracking Fields</span>
+                <p class="checklist-item-detail">Confirms GPS coordinates, start/end timestamps, and Unique Key fields are present.</p>
+              </div>
+              <span class="badge badge-success">
+                <svg class="badge-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M13.3 4.3L6.5 11.1L2.7 7.3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span>Required</span>
+              </span>
+            </li>
+
+            <li class="checklist-item">
+              <div class="checklist-item-body">
+                <span class="checklist-item-name">3. Constraints</span>
+                <p class="checklist-item-detail">Checks skip logic, numeric farm-size bounds, and 11-digit Nigerian phone validation.</p>
+              </div>
+              <span class="badge badge-warning">
+                <svg class="badge-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M8 2.5L14 13H2L8 2.5Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+                  <path d="M8 6.5V9.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+                  <circle cx="8" cy="11.2" r="0.8" fill="currentColor"/>
+                </svg>
+                <span>Checked</span>
+              </span>
+            </li>
+          </ul>
+        </section>
+
+        <button type="submit" class="btn btn-primary btn-block">Check Form Readiness</button>
+      </form>
+    </main>
+  </div>
+</body>
+</html>

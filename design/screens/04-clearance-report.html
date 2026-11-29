@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>FBA Clearance and Payouts | DataCert</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <div class="app-shell">
+    <nav class="dc-navbar" aria-label="DataCert primary navigation">
+      <a href="01-form-checker.html" class="nav-brand-link">
+        <img src="../logo.svg" alt="DataCert Home" class="nav-logo">
+      </a>
+      <ul class="nav-links">
+        <li><a href="01-form-checker.html" class="nav-link">Form Checker</a></li>
+        <li><a href="02-upload-data.html" class="nav-link">Upload Data</a></li>
+        <li><a href="03-dqa-score.html" class="nav-link">DQA Score</a></li>
+        <li><a href="04-clearance-report.html" class="nav-link" aria-current="page">Clearance</a></li>
+      </ul>
+    </nav>
+
+    <main id="main-content" class="app-main" tabindex="-1">
+      <header class="screen-header">
+        <h1 class="screen-title">FBA Clearance and Payouts</h1>
+        <p class="screen-lead">
+          Archive rejected rows when clean replacements arrive, then print the verified Payment Clearance Report for Finance.
+        </p>
+      </header>
+
+      <section class="summary-bar" aria-label="Agent payout clearance summary">
+        <div class="summary-stat">
+          <span class="summary-stat-value">15</span>
+          <span class="summary-stat-label">Cleared FBAs (98%+ DQA)</span>
+        </div>
+        <div class="summary-stat">
+          <span class="summary-stat-value">3</span>
+          <span class="summary-stat-label">Paused FBAs (Pending Fix)</span>
+        </div>
+      </section>
+
+      <section class="screen-card" aria-labelledby="agent-list-heading">
+        <h2 id="agent-list-heading" class="screen-card-title">Field Agent Clearance Status</h2>
+        <ul class="fba-list">
+          <li class="fba-item">
+            <div class="fba-item-top">
+              <h3 class="fba-name">Amina Yusuf (FBA-003)</h3>
+              <span class="badge badge-success">
+                <svg class="badge-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M13.3 4.3L6.5 11.1L2.7 7.3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                <span>Cleared</span>
+              </span>
+            </div>
+            <p class="fba-meta">Score: 99.1% (112 of 113 clean rows) | Ready for stipend payout</p>
+            <div class="fba-actions">
+              <a href="#pdf-fba-003" class="btn btn-secondary">View Error PDF</a>
+            </div>
+          </li>
+
+          <li class="fba-item">
+            <div class="fba-item-top">
+              <h3 class="fba-name">Halima Sani (FBA-029)</h3>
+              <span class="badge badge-warning">
+                <svg class="badge-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <path d="M8 2.5L14 13H2L8 2.5Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+                  <path d="M8 6.5V9.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+                  <circle cx="8" cy="11.2" r="0.8" fill="currentColor"/>
+                </svg>
+                <span>Paused</span>
+              </span>
+            </div>
+            <p class="fba-meta">Score: 88.4% | 29 replacement rows uploaded (old rows queued for archive)</p>
+            <div class="fba-actions">
+              <button type="button" class="btn btn-secondary">Approve Replacement</button>
+              <a href="#pdf-fba-029" class="text-link">View Error PDF</a>
+            </div>
+          </li>
+
+          <li class="fba-item">
+            <div class="fba-item-top">
+              <h3 class="fba-name">Musa Bello (FBA-014)</h3>
+              <span class="badge badge-error">
+                <svg class="badge-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                  <circle cx="8" cy="8" r="5.75" stroke="currentColor" stroke-width="1.75"/>
+                  <path d="M5.7 5.7L10.3 10.3M10.3 5.7L5.7 10.3" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+                </svg>
+                <span>Paused</span>
+              </span>
+            </div>
+            <p class="fba-meta">Score: 81.6% | Awaiting 46 corrected farmer phone and duplicate records</p>
+            <div class="fba-actions">
+              <a href="#pdf-fba-014" class="btn btn-secondary">View Error PDF</a>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <button type="button" class="btn btn-primary btn-block">Print Payment Clearance Report</button>
+    </main>
+  </div>
+</body>
+</html>

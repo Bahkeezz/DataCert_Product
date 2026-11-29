@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Upload Survey Dataset | DataCert</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../tokens.css">
+  <link rel="stylesheet" href="../components.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <div class="app-shell">
+    <nav class="dc-navbar dc-navbar-compact" aria-label="DataCert primary navigation">
+      <a href="01-form-checker.html" class="nav-brand-link">
+        <img src="../logo.svg" alt="DataCert Home" class="nav-logo">
+      </a>
+      <ul class="nav-links">
+        <li><a href="01-form-checker.html" class="nav-link">Form Checker</a></li>
+        <li><a href="02-upload-data.html" class="nav-link" aria-current="page">Upload Data</a></li>
+        <li><a href="03-dqa-score.html" class="nav-link">DQA Score</a></li>
+        <li><a href="04-clearance-report.html" class="nav-link">Clearance</a></li>
+      </ul>
+    </nav>
+
+    <main id="main-content" class="app-main" tabindex="-1">
+      <header class="screen-header">
+        <h1 class="screen-title">Upload Survey Dataset</h1>
+        <p class="screen-lead">
+          Connect your KoboToolbox project or upload a CSV or Excel export to run the 6-dimension DQA Readiness Score check.
+        </p>
+      </header>
+
+      <form action="03-dqa-score.html" method="get" class="app-main">
+        <section class="screen-card" aria-labelledby="source-mapping-heading">
+          <h2 id="source-mapping-heading" class="screen-card-title">Dataset Source and Mapping</h2>
+
+          <div class="stack-fields">
+            <fieldset class="source-fieldset">
+              <legend class="field-label">Check Purpose</legend>
+              <div class="purpose-toggle">
+                <div>
+                  <input type="radio" id="purpose-field" name="check-purpose" value="field_survey" class="sr-only source-radio" checked>
+                  <label for="purpose-field" class="purpose-option">Field Agent Survey (Full 6-Dimension DQA + Agent Clearance)</label>
+                </div>
+                <div>
+                  <input type="radio" id="purpose-general" name="check-purpose" value="general_dataset" class="sr-only source-radio">
+                  <label for="purpose-general" class="purpose-option">General / Internal Dataset (Pre-Analysis Check: auto-scales N/A field checks)</label>
+                </div>
+              </div>
+            </fieldset>
+
+            <fieldset class="source-fieldset">
+              <legend class="field-label">Select Data Source</legend>
+              <div class="source-toggle">
+                <div>
+                  <input type="radio" id="src-csv" name="data-source" value="csv" class="sr-only source-radio" checked>
+                  <label for="src-csv" class="source-option">CSV or Excel</label>
+                </div>
+                <div>
+                  <input type="radio" id="src-kobo" name="data-source" value="kobo" class="sr-only source-radio">
+                  <label for="src-kobo" class="source-option">Kobo API</label>
+                </div>
+              </div>
+            </fieldset>
+
+            <div class="field-group">
+              <label for="dataset-upload" class="field-label">Survey Export File or Kobo API Token</label>
+              <input
+                type="file"
+                id="dataset-upload"
+                name="dataset-upload"
+                class="file-input"
+                accept=".csv,.xlsx,.xls"
+                aria-describedby="dataset-upload-hint"
+              >
+              <p id="dataset-upload-hint" class="field-hint">Works with exports from Google Forms, Zoho Forms, Zoho Sheet, Athena, or any Excel file.</p>
+            </div>
+
+            <div class="field-group">
+              <label for="unique-key-select" class="field-label">Unique Key</label>
+              <select id="unique-key-select" name="unique-key" class="select-input">
+                <option value="farmer_phone">Farmer Phone</option>
+                <option value="farmer_id">Farmer ID</option>
+                <option value="email">Email</option>
+              </select>
+            </div>
+
+            <div class="field-group">
+              <label for="mapping-template" class="field-label">Saved Column Mapping</label>
+              <select id="mapping-template" name="mapping-template" class="select-input">
+                <option value="kano_maize_v1">Extension Africa Maize Survey Mapping</option>
+                <option value="rice_outgrower_v1">Wet Season Rice Outgrower Mapping</option>
+                <option value="new_mapping">Create New One-Time Mapping</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <button type="submit" class="btn btn-primary btn-block">Run DQA Check</button>
+      </form>
+    </main>
+  </div>
+</body>
+</html>
