@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 264 64" width="264" height="64" role="img" aria-labelledby="datacert-logo-title">
+  <title id="datacert-logo-title">DataCert Logo</title>
+  <!-- Square Icon Frame (#1B365D Deep Navy) + Checkmark-Shield (#0D7377 Teal) -->
+  <g id="datacert-square-icon">
+    <rect x="8" y="8" width="48" height="48" rx="10" fill="#FFFFFF" stroke="#1B365D" stroke-width="2"/>
+    <path d="M32 15L44 19.8V29.8C44 38.2 38.9 44.9 32 48C25.1 44.9 20 38.2 20 29.8V19.8L32 15Z" fill="#0D7377"/>
+    <path d="M26.5 31.5L30.2 35.2L37.8 27.2" fill="none" stroke="#FFFFFF" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <!-- Wordmark in Inter Bold (#1B365D Deep Navy) -->
+  <text x="68" y="43" fill="#1B365D" font-family="Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="32" font-weight="700" letter-spacing="-0.5">DataCert</text>
+</svg>
