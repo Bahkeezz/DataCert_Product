@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DataCert Component Style Guide</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="tokens.css">
+  <link rel="stylesheet" href="components.css">
+</head>
+<body>
+  <a href="#main-content" class="skip-link">Skip to main content</a>
+
+  <header class="page-header">
+    <div class="container">
+      <div class="header-brand-row">
+        <img src="logo.svg" alt="DataCert logo" class="logo-img">
+        <span class="personality-tag">Brand Personality: Clear, Dependable, Objective</span>
+      </div>
+      <h1 class="page-title">DataCert UI Component Style Guide</h1>
+      <p class="page-subtitle">
+        Reusable, keyboard-accessible interface components powered strictly by CSS custom properties from tokens.css for M&amp;E survey verification and payment clearance.
+      </p>
+    </div>
+  </header>
+
+  <main id="main-content" class="main-content" tabindex="-1">
+    <div class="container">
+
+      <!-- 1. Colour Swatches -->
+      <section class="guide-section" aria-labelledby="sec-colours">
+        <div class="section-header">
+          <span class="section-number">Section 01</span>
+          <h2 id="sec-colours" class="section-title">Colour Swatches</h2>
+          <p class="section-desc">Brand, neutral, and WCAG AA verified status colours paired with text labels and icons.</p>
+        </div>
+
+        <h3 class="subsection-title">Brand Colours</h3>
+        <div class="swatch-grid">
+          <div class="swatch-card">
+            <div class="swatch-chip swatch-primary"></div>
+            <div class="swatch-meta">
+              <span class="swatch-name">Primary Navy</span>
+              <span class="swatch-token">--color-primary</span>
+              <span class="swatch-hex">#1B365D</span>
+            </div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-chip swatch-primary-hover"></div>
+            <div class="swatch-meta">
+              <span class="swatch-name">Primary Hover</span>
+              <span class="swatch-token">--color-primary-hover</span>
+              <span class="swatch-hex">#132744</span>
+            </div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-chip swatch-accent"></div>
+            <div class="swatch-meta">
+              <span class="swatch-name">Accent Teal</span>
+              <span class="swatch-token">--color-accent</span>
+              <span class="swatch-hex">#0D7377</span>
+            </div>
+          </div>
+        </div>
+
+        <h3 class="subsection-title">Neutral Colours</h3>
+        <div class="swatch-grid">
+          <div class="swatch-card">
+            <div class="swatch-chip swatch-bg"></div>
+            <div class="swatch-meta">
+              <span class="swatch-name">Page Background</span>
+              <span class="swatch-token">--color-bg</span>
+              <span class="swatch-hex">#F8FAFC</span>
+            </div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-chip swatch-surface"></div>
+            <div class="swatch-meta">
+              <span class="swatch-name">Card Surface</span>
+              <span class="swatch-token">--color-surface</span>
+              <span class="swatch-hex">#FFFFFF</span>
+            </div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-chip swatch-border"></div>
+            <div class="swatch-meta">
+              <span class="swatch-name">Structural Border</span>
+              <span class="swatch-token">--color-border</span>
+              <span class="swatch-hex">#CBD5E1</span>
+            </div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-chip swatch-text"></div>
+            <div class="swatch-meta">
+              <span class="swatch-name">Body Text</span>
+              <span class="swatch-token">--color-text</span>
+              <span class="swatch-hex">#1E293B</span>
+            </div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-chip swatch-text-muted"></div>
+            <div class="swatch-meta">
+              <span class="swatch-name">Muted Text</span>
+              <span class="swatch-token">--color-text-muted</span>
+              <span class="swatch-hex">#475569</span>
+            </div>
+          </div>
+        </div>
+
+        <h3 class="subsection-title">Status Colours</h3>
+        <div class="swatch-grid">
+          <div class="swatch-card">
+            <div class="swatch-chip swatch-success"></div>
+            <div class="swatch-meta">
+              <span class="swatch-name">Success Green</span>
+              <span class="swatch-token">--color-success</span>
+              <span class="swatch-hex">#15803D (Tint: #DCFCE7)</span>
+            </div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-chip swatch-warning"></div>
+            <div class="swatch-meta">
+              <span class="swatch-name">Warning Amber</span>
+              <span class="swatch-token">--color-warning</span>
+              <span class="swatch-hex">#B45309 (Tint: #FEF3C7)</span>
+            </div>
+          </div>
+          <div class="swatch-card">
+            <div class="swatch-chip swatch-error"></div>
+            <div class="swatch-meta">
+              <span class="swatch-name">Error Red</span>
+              <span class="swatch-token">--color-error</span>
+              <span class="swatch-hex">#B91C1C (Tint: #FEE2E2)</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Type Scale -->
+      <section class="guide-section" aria-labelledby="sec-typography">
+        <div class="section-header">
+          <span class="section-number">Section 02</span>
+          <h2 id="sec-typography" class="section-title">Type Scale (Inter, 12px to 40px)</h2>
+          <p class="section-desc">Single clean sans-serif typeface across weights 400, 500, 600, and 700 for scannable audit tables and scores.</p>
+        </div>
+
+        <div class="type-list">
+          <div class="type-row">
+            <span class="type-spec">--text-3xl | 40px | Weight 700 | Line-height 1.25</span>
+            <p class="sample-3xl">98.4% DQA Readiness Score</p>
+          </div>
+          <div class="type-row">
+            <span class="type-spec">--text-2xl | 32px | Weight 700 | Line-height 1.25</span>
+            <p class="sample-2xl">Kano Wet Season Maize Survey</p>
+          </div>
+          <div class="type-row">
+            <span class="type-spec">--text-xl | 24px | Weight 600 | Line-height 1.25</span>
+            <p class="sample-xl">Pre-Deployment Form Checker</p>
+          </div>
+          <div class="type-row">
+            <span class="type-spec">--text-lg | 20px | Weight 600 | Line-height 1.25</span>
+            <p class="sample-lg">Six-Dimension Verification Summary</p>
+          </div>
+          <div class="type-row">
+            <span class="type-spec">--text-md | 16px | Weight 400 | Line-height 1.5</span>
+            <p class="sample-md">1,220 of 1,240 farmer rows passed completeness, Nigerian phone validity, consistency, and duplicate checks.</p>
+          </div>
+          <div class="type-row">
+            <span class="type-spec">--text-sm | 14px | Weight 500 | Line-height 1.5</span>
+            <p class="sample-sm">Score matches the downloadable Excel parity workbook within 0.01 percentage points.</p>
+          </div>
+          <div class="type-row">
+            <span class="type-spec">--text-xs | 12px | Weight 400 | Line-height 1.5</span>
+            <p class="sample-xs">Dataset ID: KANO-2026-W2 | Unique Key: Farmer Phone | Verified by M&amp;E Officer</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Spacing Scale -->
+      <section class="guide-section" aria-labelledby="sec-spacing">
+        <div class="section-header">
+          <span class="section-number">Section 03</span>
+          <h2 id="sec-spacing" class="section-title">Spacing Scale (4px to 48px)</h2>
+          <p class="section-desc">Consistent rhythm governing gaps between labels, inputs, cards, and layout sections.</p>
+        </div>
+
+        <div class="spacing-list">
+          <div class="spacing-row">
+            <span class="spacing-label">--space-1 (4px)</span>
+            <div class="spacing-bar space-w-1" aria-hidden="true"></div>
+            <span class="spacing-use">Helper text offset and focus ring offset</span>
+          </div>
+          <div class="spacing-row">
+            <span class="spacing-label">--space-2 (8px)</span>
+            <div class="spacing-bar space-w-2" aria-hidden="true"></div>
+            <span class="spacing-use">Gap between label and input field</span>
+          </div>
+          <div class="spacing-row">
+            <span class="spacing-label">--space-4 (16px)</span>
+            <div class="spacing-bar space-w-4" aria-hidden="true"></div>
+            <span class="spacing-use">Standard card padding and control spacing</span>
+          </div>
+          <div class="spacing-row">
+            <span class="spacing-label">--space-6 (24px)</span>
+            <div class="spacing-bar space-w-6" aria-hidden="true"></div>
+            <span class="spacing-use">Vertical spacing between sections</span>
+          </div>
+          <div class="spacing-row">
+            <span class="spacing-label">--space-8 (32px)</span>
+            <div class="spacing-bar space-w-8" aria-hidden="true"></div>
+            <span class="spacing-use">Header and container vertical padding</span>
+          </div>
+          <div class="spacing-row">
+            <span class="spacing-label">--space-12 (48px)</span>
+            <div class="spacing-bar space-w-12" aria-hidden="true"></div>
+            <span class="spacing-use">Minimum touch target height and page bottom margin</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Buttons -->
+      <section class="guide-section" aria-labelledby="sec-buttons">
+        <div class="section-header">
+          <span class="section-number">Section 04</span>
+          <h2 id="sec-buttons" class="section-title">Buttons</h2>
+          <p class="section-desc">One primary action per screen supported by clear secondary, disabled, and loading states.</p>
+        </div>
+
+        <div class="button-row">
+          <button type="button" class="btn btn-primary">Run DQA Check</button>
+          <button type="button" class="btn btn-secondary">Download Excel Math</button>
+          <button type="button" class="btn btn-disabled" disabled>Print Payment Clearance Report</button>
+          <button type="button" class="btn btn-loading" aria-busy="true" aria-disabled="true" aria-live="polite">
+            <span class="spinner" aria-hidden="true"></span>
+            <span>Scoring 1,240 rows...</span>
+          </button>
+        </div>
+      </section>
+
+      <!-- 5. Text Input & Accessible Error State -->
+      <section class="guide-section" aria-labelledby="sec-inputs">
+        <div class="section-header">
+          <span class="section-number">Section 05</span>
+          <h2 id="sec-inputs" class="section-title">Text Inputs and Validation</h2>
+          <p class="section-desc">Every input pairs a visible label with plain, constructive guidance rather than relying on border colour alone.</p>
+        </div>
+
+        <div class="form-demo-grid">
+          <div class="field-group">
+            <label for="project-name-demo" class="field-label">Project Name</label>
+            <input
+              type="text"
+              id="project-name-demo"
+              class="text-input"
+              value="Kano Wet Season Maize Survey"
+              aria-describedby="project-name-hint"
+            >
+            <p id="project-name-hint" class="field-hint">Appears on itemized FBA Error Reports and the Finance Payment Clearance PDF.</p>
+          </div>
+
+          <div class="field-group">
+            <label for="farmer-phone-demo" class="field-label">Farmer Phone (Unique Key Check)</label>
+            <input
+              type="tel"
+              id="farmer-phone-demo"
+              class="text-input is-error"
+              value="0803123456"
+              aria-invalid="true"
+              aria-describedby="farmer-phone-error"
+            >
+            <p id="farmer-phone-error" class="field-error-text" role="alert">
+              <strong>Error (Row 142):</strong> Phone number has 10 digits. Enter an 11-digit Nigerian mobile number starting with 070, 080, 081, 090, or 091 to verify this farmer record.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 6. Navigation Bar & DQA Readiness Score Card -->
+      <section class="guide-section" aria-labelledby="sec-nav-card">
+        <div class="section-header">
+          <span class="section-number">Section 06</span>
+          <h2 id="sec-nav-card" class="section-title">Navigation Bar and DQA Readiness Score Card</h2>
+          <p class="section-desc">Top navigation across the 4 MVP screens paired with the core 6-dimension DQA Readiness Score summary card.</p>
+        </div>
+
+        <nav class="dc-navbar" aria-label="DataCert primary navigation">
+          <a href="#main-content" class="nav-brand-link">
+            <img src="logo.svg" alt="DataCert Home" class="nav-logo">
+          </a>
+          <ul class="nav-links">
+            <li><a href="#sec-nav-card" class="nav-link">1. Form Checker</a></li>
+            <li><a href="#sec-nav-card" class="nav-link">2. Upload &amp; Map</a></li>
+            <li><a href="#sec-nav-card" class="nav-link" aria-current="page">3. DQA Score</a></li>
+            <li><a href="#sec-nav-card" class="nav-link">4. Payment Clearance</a></li>
+          </ul>
+        </nav>
+
+        <article class="dqa-card" aria-labelledby="card-survey-heading">
+          <div class="dqa-card-header">
+            <div>
+              <h3 id="card-survey-heading" class="dqa-card-title">Kano Wet Season Maize Survey (Wave 2)</h3>
+              <p class="dqa-card-meta">Source: KoboToolbox API | 18 Field Agents | Target Threshold: 98.0%</p>
+            </div>
+            <span class="badge badge-success">
+              <svg class="badge-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+                <path d="M13.3 4.3L6.5 11.1L2.7 7.3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>
+              <span>Green Gate: Cleared</span>
+            </span>
+          </div>
+
+          <div class="dqa-score-summary">
+            <span class="dqa-score-value">98.4%</span>
+            <span class="dqa-score-detail">
+              <strong>1,220 of 1,240 farmer rows verified clean.</strong> Dataset meets the 98% quality threshold required before analysis.
+            </span>
+          </div>
+
+          <div class="dimension-grid">
+            <div class="dimension-item">
+              <span class="dimension-name">1. Completeness</span>
+              <span class="dimension-score">99.2%</span>
+            </div>
+            <div class="dimension-item">
+              <span class="dimension-name">2. Validity (NG Phone)</span>
+              <span class="dimension-score">98.4%</span>
+            </div>
+            <div class="dimension-item">
+              <span class="dimension-name">3. Consistency</span>
+              <span class="dimension-score">98.1%</span>
+            </div>
+            <div class="dimension-item">
+              <span class="dimension-name">4. Integrity (No Duplicates)</span>
+              <span class="dimension-score">99.0%</span>
+            </div>
+            <div class="dimension-item">
+              <span class="dimension-name">5. Timeliness</span>
+              <span class="dimension-score">97.8%</span>
+            </div>
+            <div class="dimension-item">
+              <span class="dimension-name">6. Accuracy</span>
+              <span class="dimension-score">97.9%</span>
+            </div>
+          </div>
+
+          <div class="dqa-card-actions">
+            <button type="button" class="btn btn-primary">Generate FBA Error Reports</button>
+            <button type="button" class="btn btn-secondary">Download Excel Math</button>
+          </div>
+        </article>
+      </section>
+
+      <!-- 7. Status Badges & Alert Banner -->
+      <section class="guide-section" aria-labelledby="sec-badges-alerts">
+        <div class="section-header">
+          <span class="section-number">Section 07</span>
+          <h2 id="sec-badges-alerts" class="section-title">Status Badges and Alert Banner</h2>
+          <p class="section-desc">Gate pills and actionable M&amp;E alerts always combine distinct icons with clear text labels.</p>
+        </div>
+
+        <div class="badge-row">
+          <span class="badge badge-success">
+            <svg class="badge-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M13.3 4.3L6.5 11.1L2.7 7.3" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <span>Green Gate: Cleared</span>
+          </span>
+
+          <span class="badge badge-warning">
+            <svg class="badge-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <path d="M8 2.5L14 13H2L8 2.5Z" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round"/>
+              <path d="M8 6.5V9.2" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+              <circle cx="8" cy="11.2" r="0.8" fill="currentColor"/>
+            </svg>
+            <span>Yellow Gate: Review</span>
+          </span>
+
+          <span class="badge badge-error">
+            <svg class="badge-icon" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+              <circle cx="8" cy="8" r="5.75" stroke="currentColor" stroke-width="1.75"/>
+              <path d="M5.7 5.7L10.3 10.3M10.3 5.7L5.7 10.3" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/>
+            </svg>
+            <span>Red Gate: Hold</span>
+          </span>
+        </div>
+
+        <div class="alert-banner" role="alert">
+          <svg class="alert-icon" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+            <path d="M10 3L17.5 16H2.5L10 3Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+            <path d="M10 8V11.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <circle cx="10" cy="13.8" r="1" fill="currentColor"/>
+          </svg>
+          <div>
+            <h3 class="alert-title">20 Rows Require Agent Follow-Up Before Stipend Release</h3>
+            <p class="alert-body">
+              Field agents FBA-014 (12 rows) and FBA-029 (8 rows) submitted 10-digit phone numbers. Generate their itemized FBA Error Reports so corrected replacements can be archived and re-scored before printing the Payment Clearance Report.
+            </p>
+          </div>
+        </div>
+      </section>
+
+    </div>
+  </main>
+</body>
+</html>
