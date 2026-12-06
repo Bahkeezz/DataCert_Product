@@ -4,15 +4,116 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { loadAuditDraft, saveAuditDraft } from "../lib/draft-storage";
 
-const DATA_SOURCES = [
-  { value: "kobotoolbox_export", label: "KoboToolbox (CSV / Excel Export)" },
-  { value: "kobotoolbox_api", label: "KoboToolbox (Live API Pull)" },
-  { value: "google_forms", label: "Google Forms (CSV / Excel Export)" },
-  { value: "zoho_forms", label: "Zoho Forms (CSV / Excel Export)" },
-  { value: "zoho_sheet", label: "Zoho Sheet (CSV / Excel Export)" },
-  { value: "athena", label: "Athena Warehouse (CSV / Excel Export)" },
-  { value: "excel_csv", label: "Other Excel / CSV File" },
+const DATA_SOURCE_TILES = [
+  {
+    id: "kobotoolbox",
+    label: "KoboToolbox",
+    subtitle: "CSV / Excel or Live API",
+    defaultPlatform: "kobotoolbox_export",
+    matches: ["kobotoolbox_export", "kobotoolbox_api"],
+    icon: "kobo",
+  },
+  {
+    id: "google_forms",
+    label: "Google Forms",
+    subtitle: "Sheets / CSV Export",
+    defaultPlatform: "google_forms",
+    matches: ["google_forms"],
+    icon: "forms",
+  },
+  {
+    id: "zoho",
+    label: "Zoho Forms / Sheet",
+    subtitle: "Survey / Sheet Export",
+    defaultPlatform: "zoho_forms",
+    matches: ["zoho_forms", "zoho_sheet"],
+    icon: "zoho",
+  },
+  {
+    id: "excel_csv",
+    label: "Excel / CSV",
+    subtitle: "Multi-sheet .xlsx or .csv",
+    defaultPlatform: "excel_csv",
+    matches: ["excel_csv"],
+    icon: "sheet",
+  },
+  {
+    id: "athena",
+    label: "Amazon Athena",
+    subtitle: "Warehouse Query Export",
+    defaultPlatform: "athena",
+    matches: ["athena"],
+    icon: "warehouse",
+  },
 ];
+
+const SOURCE_LABELS = {
+  kobotoolbox_export: "KoboToolbox (CSV / Excel Export)",
+  kobotoolbox_api: "KoboToolbox (Live API Pull)",
+  google_forms: "Google Forms (CSV / Excel Export)",
+  zoho_forms: "Zoho Forms (CSV / Excel Export)",
+  zoho_sheet: "Zoho Sheet (CSV / Excel Export)",
+  athena: "Amazon Athena (CSV / Excel Export)",
+  excel_csv: "Excel / CSV Workbook",
+};
+
+function SourceTileIcon({ kind }) {
+  const props = {
+    width: 18,
+    height: 18,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 1.9,
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+    "aria-hidden": true,
+  };
+  if (kind === "kobo") {
+    return (
+      <svg {...props}>
+        <rect x="4" y="4" width="16" height="16" rx="3" />
+        <path d="M9 12l2 2 4-4" />
+      </svg>
+    );
+  }
+  if (kind === "forms") {
+    return (
+      <svg {...props}>
+        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+        <polyline points="14 2 14 8 20 8" />
+        <line x1="8" y1="13" x2="16" y2="13" />
+        <line x1="8" y1="17" x2="13" y2="17" />
+      </svg>
+    );
+  }
+  if (kind === "zoho") {
+    return (
+      <svg {...props}>
+        <rect x="3" y="4" width="18" height="16" rx="2" />
+        <line x1="3" y1="10" x2="21" y2="10" />
+        <line x1="9" y1="10" x2="9" y2="20" />
+      </svg>
+    );
+  }
+  if (kind === "warehouse") {
+    return (
+      <svg {...props}>
+        <ellipse cx="12" cy="5" rx="8" ry="3" />
+        <path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5" />
+        <path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...props}>
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <polyline points="14 2 14 8 20 8" />
+      <path d="M8 13h8" />
+      <path d="M8 17h8" />
+    </svg>
+  );
+}
 
 const ENTITY_SCOPES = [
   { value: "farmer", label: "Farmer Dataset" },
@@ -224,10 +325,19 @@ export default function UploadDatasetPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [draftNotice, setDraftNotice] = useState("");
+  const [currentStep, setCurrentStep] = useState(1);
 
   const fileInputRef = useRef(null);
   const isKoboApi = sourcePlatform === "kobotoolbox_api";
+  const isKoboGroup =
+    sourcePlatform === "kobotoolbox_export" ||
+    sourcePlatform === "kobotoolbox_api";
+  const isZohoGroup =
+    sourcePlatform === "zoho_forms" || sourcePlatform === "zoho_sheet";
   const hasDetectedHeaders = detectedColumns.length > 0;
+  const canOpenStep2 = hasDetectedHeaders && !isInspectingFile;
+  const canOpenStep3 =
+    canOpenStep2 && Boolean(columnMapping.unique_key_column);
   const showFarmerFields =
     entityScope === "farmer" || entityScope === "field_survey_both";
   const showAgentFields =
@@ -271,6 +381,7 @@ export default function UploadDatasetPage() {
           setKoboServerUrl(draft.koboServerUrl || "https://kf.kobotoolbox.org");
           setKoboAssetUid(draft.koboAssetUid || "");
           setKoboPreviewInfo(draft.koboPreviewInfo || "");
+          setCurrentStep(2);
           if (draft.file) {
             setSelectedFile(draft.file);
             setDraftNotice(
@@ -592,240 +703,440 @@ export default function UploadDatasetPage() {
     }
   }
 
+  function handleAdvanceToStep2() {
+    setErrorMessage("");
+    if (!hasDetectedHeaders) {
+      setErrorMessage(
+        isKoboApi
+          ? "Connect your KoboToolbox form and detect columns before continuing."
+          : "Upload a valid .csv or .xlsx file first to detect column headers."
+      );
+      return;
+    }
+    setCurrentStep(2);
+  }
+
+  function handleAdvanceToStep3() {
+    setErrorMessage("");
+    if (!columnMapping.unique_key_column) {
+      setErrorMessage("Select a Unique ID Column before continuing to Run DQA.");
+      return;
+    }
+    setCurrentStep(3);
+  }
+
+  const mappedColumnsSummary = [
+    ["Unique ID", columnMapping.unique_key_column],
+    ...(showFarmerFields
+      ? [
+          ["Farmer Name", columnMapping.farmer_name_column],
+          ["Farmer Phone", columnMapping.phone_column],
+          ["Farm Size", columnMapping.plot_size_column],
+          ["Survey Date", columnMapping.date_column],
+          gpsMode === "single"
+            ? ["GPS Coordinates", columnMapping.gps_column]
+            : ["GPS Lat", columnMapping.gps_lat_column],
+        ]
+      : []),
+    ...(showAgentFields
+      ? [
+          ["Agent ID", columnMapping.agent_id_column],
+          ["Agent Name", columnMapping.agent_name_column],
+          ["Agent Contact", columnMapping.agent_contact_column],
+        ]
+      : []),
+  ].filter(([, col]) => col && col !== "__none__");
+
   return (
     <main id="main-content" className="workspace-stack" tabIndex={-1}>
-      <div className="page-intro">
-        <div>
-          <h1 className="page-heading">Upload &amp; Configure Audit</h1>
-          <p className="page-tagline">
-            Upload a CSV or multi-sheet Excel export, confirm column roles, and
-            generate your 6-dimension DQA Readiness Score.
-          </p>
+      <div className="upload-studio-wrap">
+        <div className="page-intro">
+          <div>
+            <h1 className="page-heading">Upload &amp; Configure Audit</h1>
+            <p className="page-tagline">
+              Choose your survey source, confirm column roles, and generate your
+              6-dimension DQA Readiness Score.
+            </p>
+          </div>
         </div>
-        <a
-          href="/sample-maize-survey.csv"
-          download
-          className="sample-download-link"
+
+        {draftNotice && (
+          <div className="success-banner" role="status">
+            <span>{draftNotice}</span>
+          </div>
+        )}
+
+        <section
+          className="upload-studio-card"
+          aria-label="Guided dataset upload and configuration"
         >
-          <svg width="14" height="14" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-            <path
-              d="M8 2.5V10.5M8 10.5L5 7.5M8 10.5L11 7.5M3 13H13"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          <span>Sample CSV</span>
-        </a>
-      </div>
+          {/* 3-Step Horizontal Progress Stepper */}
+          <nav className="upload-stepper-3" aria-label="Upload workflow steps">
+            {[
+              { step: 1, label: "Source & File", enabled: true },
+              { step: 2, label: "Map Columns", enabled: canOpenStep2 },
+              { step: 3, label: "Run DQA", enabled: canOpenStep3 },
+            ].map((item) => {
+              const isActive = currentStep === item.step;
+              const isDone = currentStep > item.step && item.enabled;
+              return (
+                <button
+                  key={item.step}
+                  type="button"
+                  disabled={!item.enabled}
+                  className={`upload-step-tab ${
+                    isActive ? "upload-step-tab-active" : ""
+                  } ${isDone ? "upload-step-tab-done" : ""}`}
+                  onClick={() => {
+                    if (!item.enabled) return;
+                    setErrorMessage("");
+                    setCurrentStep(item.step);
+                  }}
+                >
+                  <span className="upload-step-num" aria-hidden="true">
+                    {isDone ? "✓" : item.step}
+                  </span>
+                  <span>
+                    {item.step}. {item.label}
+                  </span>
+                </button>
+              );
+            })}
+          </nav>
 
-      {draftNotice && (
-        <div className="success-banner" role="status">
-          <span>{draftNotice}</span>
-        </div>
-      )}
-
-      <section className="saas-card" aria-label="Dataset upload and configuration">
-        <form onSubmit={handleSubmit} className="form-stack" noValidate>
-          {/* Step 1: Data Source & File Upload */}
-          <div className="step-section">
-            <div className="step-header">
-              <span className="step-pill">Step 1</span>
-              <h2 className="card-subheading">Data Source &amp; Dataset</h2>
-            </div>
-
-            <div className="field-group">
-              <label htmlFor="source-platform-select" className="field-label">
-                Data Source Platform
-              </label>
-              <select
-                id="source-platform-select"
-                className="saas-select"
-                value={sourcePlatform}
-                onChange={(e) => {
-                  setSourcePlatform(e.target.value);
-                  setErrorMessage("");
-                }}
-              >
-                {DATA_SOURCES.map((src) => (
-                  <option key={src.value} value={src.value}>
-                    {src.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {isKoboApi ? (
-              <div className="kobo-grid">
+          <form onSubmit={handleSubmit} className="form-stack" noValidate>
+            {/* STEP 1: Source & File */}
+            {currentStep === 1 && (
+              <div className="step-section">
                 <div className="field-group">
-                  <label htmlFor="kobo-server-url" className="field-label">
-                    Kobo Server URL
-                  </label>
-                  <input
-                    type="url"
-                    id="kobo-server-url"
-                    className="saas-input"
-                    value={koboServerUrl}
-                    onChange={(e) => setKoboServerUrl(e.target.value)}
-                  />
+                  <span className="field-label">Select Data Source</span>
+                  <div
+                    className="source-tiles-grid"
+                    role="radiogroup"
+                    aria-label="Data source platform"
+                  >
+                    {DATA_SOURCE_TILES.map((tile) => {
+                      const isSelected = tile.matches.includes(sourcePlatform);
+                      return (
+                        <button
+                          key={tile.id}
+                          type="button"
+                          role="radio"
+                          aria-checked={isSelected}
+                          className={`source-tile ${
+                            isSelected ? "source-tile-active" : ""
+                          }`}
+                          onClick={() => {
+                            setSourcePlatform(tile.defaultPlatform);
+                            setErrorMessage("");
+                          }}
+                        >
+                          <div className="source-tile-top">
+                            <span className="source-tile-icon">
+                              <SourceTileIcon kind={tile.icon} />
+                            </span>
+                            {isSelected && (
+                              <span className="source-tile-check" aria-hidden="true">
+                                ✓
+                              </span>
+                            )}
+                          </div>
+                          <span className="source-tile-title">{tile.label}</span>
+                          <span className="source-tile-sub">{tile.subtitle}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="field-group">
-                  <label htmlFor="kobo-asset-uid" className="field-label">
-                    Form Asset UID
-                  </label>
-                  <input
-                    type="text"
-                    id="kobo-asset-uid"
-                    className="saas-input"
-                    placeholder="e.g. aK7xP2..."
-                    value={koboAssetUid}
-                    onChange={(e) => setKoboAssetUid(e.target.value)}
-                  />
+
+                {isKoboGroup && (
+                  <div className="submode-row">
+                    <span className="field-label">KoboToolbox Method:</span>
+                    <div className="submode-pills">
+                      <button
+                        type="button"
+                        className={`submode-pill ${
+                          !isKoboApi ? "submode-pill-active" : ""
+                        }`}
+                        onClick={() => {
+                          setSourcePlatform("kobotoolbox_export");
+                          setErrorMessage("");
+                        }}
+                      >
+                        Upload Export (.csv / .xlsx)
+                      </button>
+                      <button
+                        type="button"
+                        className={`submode-pill ${
+                          isKoboApi ? "submode-pill-active" : ""
+                        }`}
+                        onClick={() => {
+                          setSourcePlatform("kobotoolbox_api");
+                          setErrorMessage("");
+                        }}
+                      >
+                        Live API Pull
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {isZohoGroup && (
+                  <div className="submode-row">
+                    <span className="field-label">Zoho Product:</span>
+                    <div className="submode-pills">
+                      <button
+                        type="button"
+                        className={`submode-pill ${
+                          sourcePlatform === "zoho_forms" ? "submode-pill-active" : ""
+                        }`}
+                        onClick={() => setSourcePlatform("zoho_forms")}
+                      >
+                        Zoho Forms
+                      </button>
+                      <button
+                        type="button"
+                        className={`submode-pill ${
+                          sourcePlatform === "zoho_sheet" ? "submode-pill-active" : ""
+                        }`}
+                        onClick={() => setSourcePlatform("zoho_sheet")}
+                      >
+                        Zoho Sheet
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {isKoboApi ? (
+                  <div className="kobo-grid">
+                    <div className="field-group">
+                      <label htmlFor="kobo-server-url" className="field-label">
+                        Kobo Server URL
+                      </label>
+                      <input
+                        type="url"
+                        id="kobo-server-url"
+                        className="saas-input"
+                        value={koboServerUrl}
+                        onChange={(e) => setKoboServerUrl(e.target.value)}
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label htmlFor="kobo-asset-uid" className="field-label">
+                        Form Asset UID
+                      </label>
+                      <input
+                        type="text"
+                        id="kobo-asset-uid"
+                        className="saas-input"
+                        placeholder="e.g. aK7xP2..."
+                        value={koboAssetUid}
+                        onChange={(e) => setKoboAssetUid(e.target.value)}
+                      />
+                    </div>
+                    <div className="field-group">
+                      <label htmlFor="kobo-api-token" className="field-label">
+                        API Token
+                      </label>
+                      <input
+                        type="password"
+                        id="kobo-api-token"
+                        className="saas-input"
+                        placeholder="Paste Kobo API token"
+                        value={koboApiToken}
+                        onChange={(e) => setKoboApiToken(e.target.value)}
+                      />
+                    </div>
+                    <div className="field-group">
+                      <button
+                        type="button"
+                        className="secondary-btn"
+                        onClick={handleFetchKoboPreview}
+                        disabled={isFetchingKobo}
+                      >
+                        {isFetchingKobo ? "Connecting..." : "Connect & Detect Columns"}
+                      </button>
+                      {koboPreviewInfo && (
+                        <span className="dropzone-meta">{koboPreviewInfo}</span>
+                      )}
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div
+                      className={`dropzone dropzone-studio ${
+                        isDragging ? "dropzone-dragging" : ""
+                      } ${selectedFile ? "dropzone-active-file" : ""}`}
+                      role="button"
+                      tabIndex={0}
+                      aria-label="Upload CSV or Excel file"
+                      onClick={() => fileInputRef.current?.click()}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          fileInputRef.current?.click();
+                        }
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        setIsDragging(true);
+                      }}
+                      onDragLeave={() => setIsDragging(false)}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        setIsDragging(false);
+                        const file = e.dataTransfer?.files?.[0];
+                        if (file) inspectSelectedFile(file);
+                      }}
+                    >
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept=".csv,.xlsx"
+                        className="sr-only"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0] || null;
+                          inspectSelectedFile(file);
+                        }}
+                      />
+
+                      <div className="dropzone-icon-wrap" aria-hidden="true">
+                        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+                          <path
+                            d="M12 16V4M12 4L7.5 8.5M12 4L16.5 8.5M4 17V18C4 19.1 4.9 20 6 20H18C19.1 20 20 19.1 20 18V17"
+                            stroke="currentColor"
+                            strokeWidth="1.9"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      </div>
+
+                      {isInspectingFile ? (
+                        <span className="dropzone-title">
+                          Reading worksheets and row 1 headers...
+                        </span>
+                      ) : selectedFile ? (
+                        <>
+                          <span className="dropzone-title">{selectedFile.name}</span>
+                          <span className="dropzone-meta">
+                            {(selectedFile.size / 1024).toFixed(1)} KB
+                            {selectedSheet ? ` | Sheet: ${selectedSheet}` : ""}
+                            {hasDetectedHeaders
+                              ? ` | ${detectedColumns.length} columns detected`
+                              : ""}{" "}
+                            | <span className="dropzone-browse">Replace file</span>
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="dropzone-title">
+                            Drop your .csv or .xlsx file here, or{" "}
+                            <span className="dropzone-browse">browse</span>
+                          </span>
+                          <span className="dropzone-meta">
+                            CSV parses directly; multi-sheet Excel workbooks let
+                            you choose a worksheet
+                          </span>
+                        </>
+                      )}
+
+                      <div
+                        className="dropzone-footer-bar"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <div className="dropzone-badges">
+                          <span className="dropzone-spec-pill">.CSV / .XLSX</span>
+                          <span className="dropzone-spec-pill">Max 10 MB</span>
+                        </div>
+                        <a
+                          href="/sample-maize-survey.csv"
+                          download
+                          className="sample-download-link"
+                        >
+                          <svg
+                            width="14"
+                            height="14"
+                            viewBox="0 0 16 16"
+                            fill="none"
+                            aria-hidden="true"
+                          >
+                            <path
+                              d="M8 2.5V10.5M8 10.5L5 7.5M8 10.5L11 7.5M3 13H13"
+                              stroke="currentColor"
+                              strokeWidth="1.6"
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                            />
+                          </svg>
+                          <span>Download Sample CSV</span>
+                        </a>
+                      </div>
+                    </div>
+
+                    {/* Sheet Selector shown ONLY for .xlsx uploads */}
+                    {worksheetNames.length > 0 && (
+                      <div className="field-group">
+                        <label htmlFor="worksheet-select" className="field-label">
+                          Select Worksheet ({worksheetNames.length} found)
+                        </label>
+                        <select
+                          id="worksheet-select"
+                          className="saas-select"
+                          value={selectedSheet}
+                          disabled={isInspectingFile}
+                          onChange={(e) => handleWorksheetChange(e.target.value)}
+                        >
+                          {worksheetNames.map((name) => (
+                            <option key={name} value={name}>
+                              {name}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                <div className="step-nav-row step-nav-end">
+                  <button
+                    type="button"
+                    className="btn-primary-cta"
+                    style={{ width: "auto", minWidth: "220px" }}
+                    disabled={!canOpenStep2}
+                    onClick={handleAdvanceToStep2}
+                  >
+                    {isInspectingFile
+                      ? "Reading Workbook..."
+                      : "Continue to Mapping ->"}
+                  </button>
                 </div>
-                <div className="field-group">
-                  <label htmlFor="kobo-api-token" className="field-label">
-                    API Token
-                  </label>
-                  <input
-                    type="password"
-                    id="kobo-api-token"
-                    className="saas-input"
-                    placeholder="Paste Kobo API token"
-                    value={koboApiToken}
-                    onChange={(e) => setKoboApiToken(e.target.value)}
-                  />
-                </div>
-                <div className="field-group">
+              </div>
+            )}
+
+            {/* STEP 2: Map Columns & Run Settings */}
+            {currentStep === 2 && hasDetectedHeaders && (
+              <div className="step-section">
+                <div className="dataset-context-bar">
+                  <div>
+                    <span className="field-label">
+                      {isKoboApi
+                        ? `Kobo Asset: ${koboAssetUid}`
+                        : selectedFile?.name || "Uploaded Dataset"}
+                    </span>
+                    <p className="dropzone-meta" style={{ margin: 0 }}>
+                      {SOURCE_LABELS[sourcePlatform] || sourcePlatform}
+                      {selectedSheet ? ` | Sheet: ${selectedSheet}` : ""}
+                      {` | ${detectedColumns.length} columns detected`}
+                    </p>
+                  </div>
                   <button
                     type="button"
                     className="secondary-btn"
-                    onClick={handleFetchKoboPreview}
-                    disabled={isFetchingKobo}
+                    onClick={() => setCurrentStep(1)}
                   >
-                    {isFetchingKobo ? "Connecting..." : "Connect & Detect Columns"}
+                    Change File
                   </button>
-                  {koboPreviewInfo && (
-                    <span className="dropzone-meta">{koboPreviewInfo}</span>
-                  )}
-                </div>
-              </div>
-            ) : (
-              <>
-                <div
-                  className={`dropzone ${isDragging ? "dropzone-dragging" : ""} ${
-                    selectedFile ? "dropzone-active-file" : ""
-                  }`}
-                  role="button"
-                  tabIndex={0}
-                  aria-label="Upload CSV or Excel file"
-                  onClick={() => fileInputRef.current?.click()}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      fileInputRef.current?.click();
-                    }
-                  }}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setIsDragging(true);
-                  }}
-                  onDragLeave={() => setIsDragging(false)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setIsDragging(false);
-                    const file = e.dataTransfer?.files?.[0];
-                    if (file) inspectSelectedFile(file);
-                  }}
-                >
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept=".csv,.xlsx"
-                    className="sr-only"
-                    onChange={(e) => {
-                      const file = e.target.files?.[0] || null;
-                      inspectSelectedFile(file);
-                    }}
-                  />
-
-                  <div className="dropzone-icon-wrap" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
-                      <path
-                        d="M10 13V4M10 4L6.5 7.5M10 4L13.5 7.5M3.5 14.5V15.5C3.5 16.05 3.95 16.5 4.5 16.5H15.5C16.05 16.5 16.5 16.05 16.5 15.5V14.5"
-                        stroke="currentColor"
-                        strokeWidth="1.7"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                  </div>
-
-                  {isInspectingFile ? (
-                    <span className="dropzone-title">
-                      Reading worksheets and row 1 headers...
-                    </span>
-                  ) : selectedFile ? (
-                    <>
-                      <span className="dropzone-title">{selectedFile.name}</span>
-                      <span className="dropzone-meta">
-                        {(selectedFile.size / 1024).toFixed(1)} KB
-                        {selectedSheet ? ` | Sheet: ${selectedSheet}` : ""}
-                        {hasDetectedHeaders
-                          ? ` | ${detectedColumns.length} columns detected`
-                          : ""}{" "}
-                        | <span className="dropzone-browse">Replace file</span>
-                      </span>
-                    </>
-                  ) : (
-                    <>
-                      <span className="dropzone-title">
-                        Drop your .csv or .xlsx file here, or{" "}
-                        <span className="dropzone-browse">browse</span>
-                      </span>
-                      <span className="dropzone-meta">
-                        CSV parses directly; Excel workbooks let you choose a worksheet
-                      </span>
-                    </>
-                  )}
-                </div>
-
-                {/* Sheet Selector shown ONLY for .xlsx uploads */}
-                {worksheetNames.length > 0 && (
-                  <div className="field-group">
-                    <label htmlFor="worksheet-select" className="field-label">
-                      Select Worksheet ({worksheetNames.length} found)
-                    </label>
-                    <select
-                      id="worksheet-select"
-                      className="saas-select"
-                      value={selectedSheet}
-                      disabled={isInspectingFile}
-                      onChange={(e) => handleWorksheetChange(e.target.value)}
-                    >
-                      {worksheetNames.map((name) => (
-                        <option key={name} value={name}>
-                          {name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </>
-            )}
-          </div>
-
-          {/* Steps 2 & 3 hidden until columns are detected */}
-          {hasDetectedHeaders && (
-            <>
-              {/* Step 2: Core Run Settings */}
-              <div className="step-section">
-                <div className="step-header">
-                  <span className="step-pill">Step 2</span>
-                  <h2 className="card-subheading">Core Run Settings</h2>
-                  <span className="detected-pill">
-                    {detectedColumns.length} columns detected
-                  </span>
                 </div>
 
                 <div className="controls-grid">
@@ -897,14 +1208,6 @@ export default function UploadDatasetPage() {
                       <option value="equal">Option A: Equal Weight</option>
                     </select>
                   </div>
-                </div>
-              </div>
-
-              {/* Step 3: Dynamic Entity-Based Column Mapping */}
-              <div className="step-section">
-                <div className="step-header">
-                  <span className="step-pill">Step 3</span>
-                  <h2 className="card-subheading">Dynamic Entity Mapping</h2>
                 </div>
 
                 <div className="mapping-panel">
@@ -1228,45 +1531,143 @@ export default function UploadDatasetPage() {
                     </div>
                   </div>
                 </div>
+
+                <div className="step-nav-row">
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => setCurrentStep(1)}
+                  >
+                    &lt;- Back to Source
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-primary-cta"
+                    style={{ width: "auto", minWidth: "220px" }}
+                    onClick={handleAdvanceToStep3}
+                  >
+                    Continue to Run DQA -&gt;
+                  </button>
+                </div>
               </div>
-            </>
-          )}
+            )}
 
-          {errorMessage && (
-            <div className="inline-error-alert" role="alert">
-              <svg
-                className="alert-icon-sm"
-                viewBox="0 0 20 20"
-                fill="none"
-                aria-hidden="true"
-              >
-                <circle cx="10" cy="10" r="7.5" stroke="currentColor" strokeWidth="1.8" />
-                <path d="M10 6.5V10.8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-                <circle cx="10" cy="13.5" r="1" fill="currentColor" />
-              </svg>
-              <div>{errorMessage}</div>
-            </div>
-          )}
+            {/* STEP 3: Review & Run DQA */}
+            {currentStep === 3 && hasDetectedHeaders && (
+              <div className="step-section">
+                <div className="review-summary-card">
+                  <h2 className="card-subheading">Pre-Audit Review</h2>
+                  <div className="review-summary-grid">
+                    <div className="review-stat-item">
+                      <span className="review-stat-label">Project Wave</span>
+                      <strong className="review-stat-value">
+                        {projectName.trim() || selectedFile?.name || "Survey Audit"}
+                      </strong>
+                    </div>
+                    <div className="review-stat-item">
+                      <span className="review-stat-label">Data Source</span>
+                      <strong className="review-stat-value">
+                        {SOURCE_LABELS[sourcePlatform] || sourcePlatform}
+                      </strong>
+                    </div>
+                    <div className="review-stat-item">
+                      <span className="review-stat-label">Dataset / Sheet</span>
+                      <strong className="review-stat-value">
+                        {isKoboApi
+                          ? `Asset ${koboAssetUid}`
+                          : `${selectedFile?.name || "Uploaded file"}${
+                              selectedSheet ? ` (${selectedSheet})` : ""
+                            }`}
+                      </strong>
+                    </div>
+                    <div className="review-stat-item">
+                      <span className="review-stat-label">Check Purpose &amp; Mode</span>
+                      <strong className="review-stat-value">
+                        {checkPurpose === "field_survey"
+                          ? "Field Survey"
+                          : "Pre-Analysis"}{" "}
+                        | {scoringMode === "weighted" ? "Weighted (Option B)" : "Equal Weight"}
+                      </strong>
+                    </div>
+                  </div>
 
-          {hasDetectedHeaders && (
-            <button
-              type="submit"
-              className="btn-primary-cta"
-              disabled={isSubmitting}
-              aria-busy={isSubmitting ? "true" : "false"}
-            >
-              {isSubmitting ? (
-                <>
-                  <span className="spinner" aria-hidden="true" />
-                  <span>Running 6-Dimension DQA Check...</span>
-                </>
-              ) : (
-                "Run DQA Check"
-              )}
-            </button>
-          )}
-        </form>
-      </section>
+                  <div className="review-mapped-list">
+                    <span className="review-stat-label">
+                      Mapped Roles ({mappedColumnsSummary.length} fields)
+                    </span>
+                    <div className="review-chip-row">
+                      {mappedColumnsSummary.map(([role, col]) => (
+                        <span key={role} className="review-map-chip">
+                          {role}: <strong>{col}</strong>
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {errorMessage && (
+                  <div className="inline-error-alert" role="alert">
+                    <svg
+                      className="alert-icon-sm"
+                      viewBox="0 0 20 20"
+                      fill="none"
+                      aria-hidden="true"
+                    >
+                      <circle cx="10" cy="10" r="7.5" stroke="currentColor" strokeWidth="1.8" />
+                      <path d="M10 6.5V10.8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                      <circle cx="10" cy="13.5" r="1" fill="currentColor" />
+                    </svg>
+                    <div>{errorMessage}</div>
+                  </div>
+                )}
+
+                <div className="step-nav-row">
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => setCurrentStep(2)}
+                    disabled={isSubmitting}
+                  >
+                    &lt;- Back to Mapping
+                  </button>
+                  <button
+                    type="submit"
+                    className="btn-primary-cta"
+                    style={{ flex: 1 }}
+                    disabled={isSubmitting}
+                    aria-busy={isSubmitting ? "true" : "false"}
+                  >
+                    {isSubmitting ? (
+                      <>
+                        <span className="spinner" aria-hidden="true" />
+                        <span>Running 6-Dimension DQA Check...</span>
+                      </>
+                    ) : (
+                      "Run DQA Check"
+                    )}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {currentStep !== 3 && errorMessage && (
+              <div className="inline-error-alert" role="alert">
+                <svg
+                  className="alert-icon-sm"
+                  viewBox="0 0 20 20"
+                  fill="none"
+                  aria-hidden="true"
+                >
+                  <circle cx="10" cy="10" r="7.5" stroke="currentColor" strokeWidth="1.8" />
+                  <path d="M10 6.5V10.8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+                  <circle cx="10" cy="13.5" r="1" fill="currentColor" />
+                </svg>
+                <div>{errorMessage}</div>
+              </div>
+            )}
+          </form>
+        </section>
+      </div>
     </main>
   );
 }
