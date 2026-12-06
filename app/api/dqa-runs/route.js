@@ -18,6 +18,10 @@ import {
   validateAthenaConfig,
   validateAthenaIdentifier,
 } from "../../../lib/athena";
+import {
+  fetchLiveLinkDataset,
+  LiveLinkError,
+} from "../../../lib/live-links";
 
 export const dynamic = "force-dynamic";
 
@@ -221,11 +225,20 @@ export async function POST(request) {
     let rawHeaders;
     let dataRows;
     let fileName = "survey.csv";
-    let athenaSourceConfig = null;
+    let effectiveSheetName = sheetName;
+    let sourceConfig = null;
     const isAthenaLive =
       sourcePlatform === "athena" && requestedSourceType === "athena_live";
+    const isLiveLink =
+      requestedSourceType === "live_link" ||
+      (["google_forms", "google_sheets", "zoho_forms", "zoho_sheet"].includes(
+        sourcePlatform
+      ) &&
+        !formData.get("file"));
+    const isKoboLive = sourcePlatform === "kobotoolbox_api";
+    const isRemoteSync = isAthenaLive || isLiveLink || isKoboLive;
 
-    if (sourcePlatform === "kobotoolbox_api") {
+    if (isKoboLive) {
       const serverUrl = String(
         formData.get("koboServerUrl") || "https://kf.kobotoolbox.org"
       ).trim();
@@ -240,6 +253,31 @@ export async function POST(request) {
       rawHeaders = koboData.rawHeaders;
       dataRows = koboData.dataRows;
       fileName = `kobo_${assetUid}.json`;
+      sourceConfig = {
+        platform: "kobotoolbox_api",
+        serverUrl,
+        assetUid,
+      };
+    } else if (isLiveLink) {
+      const liveUrl = String(formData.get("liveUrl") || "").trim();
+      const liveToken = String(formData.get("liveToken") || "").trim();
+      const liveData = await fetchLiveLinkDataset({
+        platform: sourcePlatform,
+        url: liveUrl,
+        apiToken: liveToken,
+        sheetName,
+      });
+      rawHeaders = liveData.rawHeaders;
+      dataRows = liveData.dataRows;
+      effectiveSheetName = liveData.activeSheet || sheetName;
+      fileName = `${sourcePlatform}_live.${
+        liveData.sheets?.length ? "xlsx" : "csv"
+      }`;
+      sourceConfig = {
+        platform: sourcePlatform,
+        url: liveData.sanitizedUrl,
+        sheetName: effectiveSheetName || null,
+      };
     } else if (isAthenaLive) {
       const validConfig = validateAthenaConfig(
         {
@@ -268,7 +306,8 @@ export async function POST(request) {
       rawHeaders = athenaData.rawHeaders;
       dataRows = athenaData.dataRows;
       fileName = `athena_${cleanDb}_${cleanTable}.json`;
-      athenaSourceConfig = {
+      sourceConfig = {
+        platform: "athena",
         region: validConfig.region,
         database: cleanDb,
         table: cleanTable,
@@ -302,16 +341,23 @@ export async function POST(request) {
       const parsed = await parseDatasetBuffer(buf, fileName, sheetName);
       rawHeaders = parsed.rawHeaders;
       dataRows = parsed.dataRows;
+      effectiveSheetName = parsed.sheetName || sheetName;
     }
 
     const result = evaluateDatasetDqa({
       rawHeaders,
       dataRows,
       fileName,
-      sheetName,
+      sheetName: effectiveSheetName,
       projectName,
       sourcePlatform,
-      sourceTypeOverride: isAthenaLive ? "athena_live" : "",
+      sourceTypeOverride: isAthenaLive
+        ? "athena_live"
+        : isLiveLink
+          ? "live_link"
+          : isKoboLive
+            ? "kobo_api"
+            : "csv_excel",
       checkPurpose,
       scoringMode,
       uniqueKey,
@@ -321,7 +367,7 @@ export async function POST(request) {
     });
 
     let insertedRuns;
-    if (isAthenaLive) {
+    if (isRemoteSync) {
       try {
         insertedRuns = await sql`
           INSERT INTO dqa_runs (
@@ -347,7 +393,7 @@ export async function POST(request) {
             ${result.run.check_purpose},
             ${result.run.source_type},
             ${result.run.source_platform},
-            ${JSON.stringify(athenaSourceConfig)}::jsonb,
+            ${JSON.stringify(sourceConfig || {})}::jsonb,
             now(),
             ${result.run.scoring_mode},
             ${result.run.unique_key_field},
@@ -384,12 +430,13 @@ export async function POST(request) {
           err?.code === "42703" ||
           err?.code === "23514" ||
           msg.includes("source_config") ||
-          msg.includes("source_type")
+          msg.includes("source_type") ||
+          msg.includes("source_platform")
         ) {
           return NextResponse.json(
             {
               error:
-                "Database migration required for live Athena runs. Run docs/migration_athena.sql in the Neon SQL Editor first.",
+                "Database migration required for live sync connectors. Run docs/migration_live_sync.sql in the Neon SQL Editor first.",
             },
             { status: 400 }
           );
@@ -569,7 +616,7 @@ export async function POST(request) {
       { status: 201 }
     );
   } catch (error) {
-    if (error instanceof AthenaConnectorError) {
+    if (error instanceof AthenaConnectorError || error instanceof LiveLinkError) {
       return NextResponse.json(
         { error: error.message },
         { status: error.statusCode || 400 }

@@ -2587,6 +2587,16 @@ body:has(.auth-split-shell) {
   gap: var(--space-3);
 }
 
+.source-tiles-grid-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 760px) {
+  .source-tiles-grid-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
 .source-tile {
   display: flex;
   flex-direction: column;

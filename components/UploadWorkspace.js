@@ -4,47 +4,50 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { loadAuditDraft, saveAuditDraft } from "../lib/draft-storage";
 
-const DATA_SOURCE_TILES = [
+const CATEGORY_TILES = [
   {
-    id: "kobotoolbox",
-    label: "KoboToolbox",
-    subtitle: "CSV / Excel or Live API",
-    defaultPlatform: "kobotoolbox_export",
-    matches: ["kobotoolbox_export", "kobotoolbox_api"],
-    icon: "kobo",
-  },
-  {
-    id: "google_forms",
-    label: "Google Forms",
-    subtitle: "Sheets / CSV Export",
-    defaultPlatform: "google_forms",
-    matches: ["google_forms"],
+    id: "forms",
+    label: "Forms",
+    subtitle: "KoboToolbox, Google, Zoho",
+    defaultPlatform: "kobotoolbox_api",
     icon: "forms",
   },
   {
-    id: "zoho",
-    label: "Zoho Forms / Sheet",
-    subtitle: "Survey / Sheet Export",
-    defaultPlatform: "zoho_forms",
-    matches: ["zoho_forms", "zoho_sheet"],
-    icon: "zoho",
+    id: "online_sheets",
+    label: "Online Sheets",
+    subtitle: "Google Sheets, Zoho Sheet",
+    defaultPlatform: "google_sheets",
+    icon: "online_sheets",
   },
   {
-    id: "excel_csv",
-    label: "Excel / CSV",
-    subtitle: "Multi-sheet .xlsx or .csv",
-    defaultPlatform: "excel_csv",
-    matches: ["excel_csv"],
-    icon: "sheet",
-  },
-  {
-    id: "athena",
-    label: "Amazon Athena",
-    subtitle: "Live Warehouse Query",
+    id: "warehouse",
+    label: "Database / Warehouse",
+    subtitle: "Amazon Athena & SQL",
     defaultPlatform: "athena",
-    matches: ["athena"],
     icon: "warehouse",
   },
+  {
+    id: "local_file",
+    label: "Upload File (CSV / Excel)",
+    subtitle: "Local .csv or .xlsx",
+    defaultPlatform: "excel_csv",
+    icon: "upload",
+  },
+];
+
+const FORMS_PLATFORMS = [
+  { value: "kobotoolbox_api", label: "KoboToolbox" },
+  { value: "google_forms", label: "Google Forms" },
+  { value: "zoho_forms", label: "Zoho Forms" },
+];
+
+const SHEETS_PLATFORMS = [
+  { value: "google_sheets", label: "Google Sheets" },
+  { value: "zoho_sheet", label: "Zoho Sheet" },
+];
+
+const WAREHOUSE_PROVIDERS = [
+  { value: "athena", label: "Amazon Athena" },
 ];
 
 const ATHENA_REGIONS = [
@@ -58,16 +61,34 @@ const ATHENA_REGIONS = [
 ];
 
 const SOURCE_LABELS = {
-  kobotoolbox_export: "KoboToolbox (CSV / Excel Export)",
-  kobotoolbox_api: "KoboToolbox (Live API Pull)",
-  google_forms: "Google Forms (CSV / Excel Export)",
-  zoho_forms: "Zoho Forms (CSV / Excel Export)",
-  zoho_sheet: "Zoho Sheet (CSV / Excel Export)",
+  kobotoolbox_api: "KoboToolbox (Live API)",
+  google_forms: "Google Forms (Linked Sheet)",
+  google_sheets: "Google Sheets (Live URL)",
+  zoho_forms: "Zoho Forms (Live API / Link)",
+  zoho_sheet: "Zoho Sheet (Live URL)",
   athena: "Amazon Athena (Live Warehouse Query)",
-  excel_csv: "Excel / CSV Workbook",
+  excel_csv: "Upload File (CSV / Excel)",
 };
 
-function SourceTileIcon({ kind }) {
+function categoryFromPlatform(platform) {
+  if (
+    platform === "kobotoolbox_api" ||
+    platform === "kobotoolbox_export" ||
+    platform === "google_forms" ||
+    platform === "zoho_forms"
+  ) {
+    return "forms";
+  }
+  if (platform === "google_sheets" || platform === "zoho_sheet") {
+    return "online_sheets";
+  }
+  if (platform === "athena") {
+    return "warehouse";
+  }
+  return "local_file";
+}
+
+function CategoryTileIcon({ kind }) {
   const props = {
     width: 18,
     height: 18,
@@ -79,25 +100,16 @@ function SourceTileIcon({ kind }) {
     strokeLinejoin: "round",
     "aria-hidden": true,
   };
-  if (kind === "kobo") {
-    return (
-      <svg {...props}>
-        <rect x="4" y="4" width="16" height="16" rx="3" />
-        <path d="M9 12l2 2 4-4" />
-      </svg>
-    );
-  }
   if (kind === "forms") {
     return (
       <svg {...props}>
-        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-        <polyline points="14 2 14 8 20 8" />
-        <line x1="8" y1="13" x2="16" y2="13" />
-        <line x1="8" y1="17" x2="13" y2="17" />
+        <rect x="4" y="3" width="16" height="18" rx="2" />
+        <path d="M9 10l2 2 4-4" />
+        <line x1="8" y1="16" x2="16" y2="16" />
       </svg>
     );
   }
-  if (kind === "zoho") {
+  if (kind === "online_sheets") {
     return (
       <svg {...props}>
         <rect x="3" y="4" width="18" height="16" rx="2" />
@@ -117,11 +129,84 @@ function SourceTileIcon({ kind }) {
   }
   return (
     <svg {...props}>
-      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-      <polyline points="14 2 14 8 20 8" />
-      <path d="M8 13h8" />
-      <path d="M8 17h8" />
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <polyline points="17 8 12 3 7 8" />
+      <line x1="12" y1="3" x2="12" y2="15" />
     </svg>
+  );
+}
+
+function MaskedTokenInput({
+  id,
+  name,
+  label,
+  value,
+  onChange,
+  placeholder,
+  disabled,
+}) {
+  const [visible, setVisible] = useState(false);
+
+  return (
+    <div className="field-group">
+      <label htmlFor={id} className="field-label">
+        {label}
+      </label>
+      <div className="password-input-wrap">
+        <input
+          id={id}
+          name={name || id}
+          type={visible ? "text" : "password"}
+          className="saas-input password-input-padded"
+          placeholder={placeholder}
+          autoComplete="off"
+          value={value}
+          onChange={onChange}
+          disabled={disabled}
+        />
+        <button
+          type="button"
+          className="password-toggle-btn"
+          onClick={() => setVisible((prev) => !prev)}
+          aria-label={visible ? `Hide ${label}` : `Show ${label}`}
+          aria-pressed={visible}
+          disabled={disabled}
+        >
+          {visible ? (
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+              <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+              <line x1="1" y1="1" x2="23" y2="23" />
+            </svg>
+          ) : (
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          )}
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -259,29 +344,26 @@ function autoDetectMapping(columns) {
         "submission_date",
         "interview_date",
         "timestamp",
-        "start",
+        "date",
       ]),
       agent_id_column: findMatch([
         "agent_id",
         "fba_id",
         "enumerator_id",
-        "agent",
-        "fba",
-        "enumerator",
-        "submitted_by",
+        "collector_id",
+        "staff_id",
       ]),
       agent_name_column: findMatch([
         "agent_name",
         "fba_name",
         "enumerator_name",
-        "interviewer_name",
+        "collector_name",
       ]),
       agent_contact_column: findMatch([
         "agent_phone",
         "agent_email",
         "fba_phone",
         "fba_email",
-        "enumerator_phone",
         "enumerator_email",
       ]),
     },
@@ -302,15 +384,19 @@ const EMPTY_MAPPING = {
   agent_contact_column: "__none__",
 };
 
-export default function UploadDatasetPage() {
+export default function UploadWorkspace() {
   const router = useRouter();
 
-  const [sourcePlatform, setSourcePlatform] = useState("kobotoolbox_export");
+  const [sourceCategory, setSourceCategory] = useState("forms");
+  const [sourcePlatform, setSourcePlatform] = useState("kobotoolbox_api");
+
+  // Local CSV/Excel upload state
   const [selectedFile, setSelectedFile] = useState(null);
   const [worksheetNames, setWorksheetNames] = useState([]);
   const [selectedSheet, setSelectedSheet] = useState("");
   const [isInspectingFile, setIsInspectingFile] = useState(false);
 
+  // Common mapping / config state
   const [detectedColumns, setDetectedColumns] = useState([]);
   const [entityScope, setEntityScope] = useState("field_survey_both");
   const [gpsMode, setGpsMode] = useState("single");
@@ -324,20 +410,29 @@ export default function UploadDatasetPage() {
   const [selectedSavedTemplate, setSelectedSavedTemplate] = useState("");
   const [templateName, setTemplateName] = useState("");
 
-  // Kobo API state
+  // KoboToolbox Live API state
   const [koboServerUrl, setKoboServerUrl] = useState("https://kf.kobotoolbox.org");
-  const [koboAssetUid, setKoboAssetUid] = useState("");
   const [koboApiToken, setKoboApiToken] = useState("");
+  const [koboAssets, setKoboAssets] = useState([]);
+  const [isLoadingKoboAssets, setIsLoadingKoboAssets] = useState(false);
+  const [koboAssetUid, setKoboAssetUid] = useState("");
   const [koboPreviewInfo, setKoboPreviewInfo] = useState("");
   const [isFetchingKobo, setIsFetchingKobo] = useState(false);
 
-  // Amazon Athena Live Connector state (credentials stay in memory only, never persisted)
+  // Live Links state (Google Forms response sheet, Zoho Forms, Google Sheets, Zoho Sheet)
+  const [liveUrl, setLiveUrl] = useState("");
+  const [liveToken, setLiveToken] = useState("");
+  const [liveSheets, setLiveSheets] = useState([]);
+  const [liveSelectedSheet, setLiveSelectedSheet] = useState("");
+  const [livePreviewInfo, setLivePreviewInfo] = useState("");
+  const [isFetchingLiveLink, setIsFetchingLiveLink] = useState(false);
+
+  // Amazon Athena Live Connector state (credentials stay in memory only)
   const [athenaRegionPreset, setAthenaRegionPreset] = useState("us-east-1");
   const [athenaCustomRegion, setAthenaCustomRegion] = useState("");
   const [athenaOutputLocation, setAthenaOutputLocation] = useState("");
   const [athenaAccessKeyId, setAthenaAccessKeyId] = useState("");
   const [athenaSecretAccessKey, setAthenaSecretAccessKey] = useState("");
-  const [showAthenaSecret, setShowAthenaSecret] = useState(false);
   const [athenaDatabases, setAthenaDatabases] = useState([]);
   const [athenaDatabase, setAthenaDatabase] = useState("");
   const [athenaTables, setAthenaTables] = useState([]);
@@ -354,25 +449,29 @@ export default function UploadDatasetPage() {
   const [currentStep, setCurrentStep] = useState(1);
 
   const fileInputRef = useRef(null);
-  const isKoboApi = sourcePlatform === "kobotoolbox_api";
+
+  const isKoboLive = sourcePlatform === "kobotoolbox_api";
+  const isLiveLink = ["google_forms", "google_sheets", "zoho_forms", "zoho_sheet"].includes(
+    sourcePlatform
+  );
   const isAthenaLive = sourcePlatform === "athena";
+  const isLocalUpload = sourceCategory === "local_file";
+
   const resolvedAthenaRegion =
     athenaRegionPreset === "__custom__"
       ? athenaCustomRegion.trim()
       : athenaRegionPreset;
-  const isKoboGroup =
-    sourcePlatform === "kobotoolbox_export" ||
-    sourcePlatform === "kobotoolbox_api";
-  const isZohoGroup =
-    sourcePlatform === "zoho_forms" || sourcePlatform === "zoho_sheet";
+
   const hasDetectedHeaders = detectedColumns.length > 0;
   const canOpenStep2 =
     hasDetectedHeaders &&
     !isInspectingFile &&
     !isFetchingKobo &&
+    !isFetchingLiveLink &&
     !isPreviewingAthena;
   const canOpenStep3 =
     canOpenStep2 && Boolean(columnMapping.unique_key_column);
+
   const showFarmerFields =
     entityScope === "farmer" || entityScope === "field_survey_both";
   const showAgentFields =
@@ -402,7 +501,12 @@ export default function UploadDatasetPage() {
       if (params.get("editDraft") === "1") {
         const draft = await loadAuditDraft();
         if (!cancelled && draft && draft.detectedColumns?.length > 0) {
-          setSourcePlatform(draft.sourcePlatform || "kobotoolbox_export");
+          const restoredPlatform =
+            draft.sourcePlatform === "kobotoolbox_export"
+              ? "excel_csv"
+              : draft.sourcePlatform || "excel_csv";
+          setSourcePlatform(restoredPlatform);
+          setSourceCategory(categoryFromPlatform(restoredPlatform));
           setProjectName(draft.projectName || "");
           setCheckPurpose(draft.checkPurpose || "field_survey");
           setScoringMode(draft.scoringMode || "weighted");
@@ -416,15 +520,23 @@ export default function UploadDatasetPage() {
           setKoboServerUrl(draft.koboServerUrl || "https://kf.kobotoolbox.org");
           setKoboAssetUid(draft.koboAssetUid || "");
           setKoboPreviewInfo(draft.koboPreviewInfo || "");
+          setLiveUrl(draft.liveUrl || "");
+          setLiveSheets(draft.liveSheets || []);
+          setLiveSelectedSheet(draft.liveSelectedSheet || "");
+          setLivePreviewInfo(draft.livePreviewInfo || "");
           setCurrentStep(2);
           if (draft.file) {
             setSelectedFile(draft.file);
             setDraftNotice(
-              `Restored "${draft.file.name}" and your column mappings. Adjust any setting below and click Run DQA Check.`
+              `Restored "${draft.file.name}" and your column mappings. Adjust any setting below and run DQA.`
             );
           } else if (draft.koboAssetUid) {
             setDraftNotice(
               "Restored your Kobo settings and column mappings. Re-enter your API Token to pull and re-run."
+            );
+          } else if (draft.liveUrl) {
+            setDraftNotice(
+              "Restored your live sheet/form link and column mappings."
             );
           }
         }
@@ -437,14 +549,46 @@ export default function UploadDatasetPage() {
     };
   }, []);
 
+  function resetDetectedState() {
+    setDetectedColumns([]);
+    setColumnMapping(EMPTY_MAPPING);
+    setKoboPreviewInfo("");
+    setLivePreviewInfo("");
+    setLiveSheets([]);
+    setLiveSelectedSheet("");
+    setAthenaPreviewInfo("");
+    setErrorMessage("");
+    setDraftNotice("");
+  }
+
+  function handleSelectCategory(catTile) {
+    setSourceCategory(catTile.id);
+    setSourcePlatform(catTile.defaultPlatform);
+    setCurrentStep(1);
+    resetDetectedState();
+  }
+
+  function handleSelectPlatformPill(nextPlatform) {
+    setSourcePlatform(nextPlatform);
+    setCurrentStep(1);
+    resetDetectedState();
+  }
+
   function applyDetectedHeaders(cols, fileNameForDefault = "") {
     const auto = autoDetectMapping(cols);
     setDetectedColumns(cols);
     setGpsMode(auto.gpsMode);
     setColumnMapping(auto.mapping);
 
-    if (auto.mapping.agent_id_column !== "__none__" || auto.mapping.agent_name_column !== "__none__") {
-      if (auto.mapping.phone_column !== "__none__" || auto.mapping.plot_size_column !== "__none__" || auto.mapping.farmer_name_column !== "__none__") {
+    if (
+      auto.mapping.agent_id_column !== "__none__" ||
+      auto.mapping.agent_name_column !== "__none__"
+    ) {
+      if (
+        auto.mapping.phone_column !== "__none__" ||
+        auto.mapping.plot_size_column !== "__none__" ||
+        auto.mapping.farmer_name_column !== "__none__"
+      ) {
         setEntityScope("field_survey_both");
       } else {
         setEntityScope("agent");
@@ -524,7 +668,6 @@ export default function UploadDatasetPage() {
       return;
     }
 
-    // Excel (.xlsx) inspection via ExcelJS endpoint
     setIsInspectingFile(true);
     try {
       const fd = new FormData();
@@ -590,12 +733,53 @@ export default function UploadDatasetPage() {
     }));
   }
 
+  async function handleLoadKoboAssets() {
+    setErrorMessage("");
+    if (!koboApiToken.trim()) {
+      setErrorMessage("Enter your KoboToolbox API Token before loading forms.");
+      return;
+    }
+
+    setIsLoadingKoboAssets(true);
+    try {
+      const res = await fetch("/api/kobo-assets", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          serverUrl: koboServerUrl,
+          apiToken: koboApiToken,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMessage(data.error || "Could not load forms from KoboToolbox.");
+        return;
+      }
+      const list = data.assets || [];
+      setKoboAssets(list);
+      if (list.length === 0) {
+        setErrorMessage("No survey forms were found for this KoboToolbox account.");
+        return;
+      }
+      if (!koboAssetUid && list[0]?.uid) {
+        setKoboAssetUid(list[0].uid);
+        if (!projectName.trim()) {
+          setProjectName(list[0].name);
+        }
+      }
+    } catch {
+      setErrorMessage("Network error while loading KoboToolbox forms.");
+    } finally {
+      setIsLoadingKoboAssets(false);
+    }
+  }
+
   async function handleFetchKoboPreview() {
     setErrorMessage("");
     setKoboPreviewInfo("");
 
     if (!koboAssetUid.trim() || !koboApiToken.trim()) {
-      setErrorMessage("Enter both Kobo Asset UID and Kobo API Token first.");
+      setErrorMessage("Enter both Kobo API Token and Form Asset UID first.");
       return;
     }
 
@@ -606,8 +790,8 @@ export default function UploadDatasetPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           serverUrl: koboServerUrl,
-          assetUid: koboAssetUid,
-          apiToken: koboApiToken,
+          assetUid: koboAssetUid.trim(),
+          apiToken: koboApiToken.trim(),
         }),
       });
       const data = await res.json();
@@ -615,14 +799,68 @@ export default function UploadDatasetPage() {
         setErrorMessage(data.error || "Could not connect to KoboToolbox API.");
         return;
       }
-      applyDetectedHeaders(data.headers || []);
+      const matchedAsset = koboAssets.find((a) => a.uid === koboAssetUid.trim());
+      applyDetectedHeaders(
+        data.headers || [],
+        matchedAsset?.name || `Kobo_${koboAssetUid.trim()}`
+      );
       setKoboPreviewInfo(
-        `Connected to KoboToolbox: ${data.rowCount} submissions and ${data.headers.length} columns detected.`
+        `Connected: ${data.rowCount} submissions and ${data.headers.length} columns detected.`
       );
     } catch {
       setErrorMessage("Network error while contacting KoboToolbox API.");
     } finally {
       setIsFetchingKobo(false);
+    }
+  }
+
+  async function handleFetchLiveLinkPreview(requestedSheet = "") {
+    setErrorMessage("");
+    setLivePreviewInfo("");
+
+    if (!liveUrl.trim()) {
+      setErrorMessage("Paste a live link URL before connecting.");
+      return;
+    }
+
+    setIsFetchingLiveLink(true);
+    try {
+      const res = await fetch("/api/live-link-preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          platform: sourcePlatform,
+          url: liveUrl.trim(),
+          apiToken: liveToken.trim(),
+          sheetName: requestedSheet,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setDetectedColumns([]);
+        setErrorMessage(
+          data.error || "Could not inspect the provided live link."
+        );
+        return;
+      }
+
+      const sheets = data.sheets || [];
+      setLiveSheets(sheets);
+      setLiveSelectedSheet(data.activeSheet || "");
+      applyDetectedHeaders(
+        data.headers || [],
+        SOURCE_LABELS[sourcePlatform] || "Live Dataset"
+      );
+      setLivePreviewInfo(
+        `Connected: ${data.rowCount} rows and ${data.headers.length} columns detected${
+          data.activeSheet ? ` (Tab: ${data.activeSheet})` : ""
+        }.`
+      );
+    } catch {
+      setDetectedColumns([]);
+      setErrorMessage("Network error while fetching the live link.");
+    } finally {
+      setIsFetchingLiveLink(false);
     }
   }
 
@@ -651,10 +889,6 @@ export default function UploadDatasetPage() {
           database: dbName,
         }),
       });
-      if (res.status === 401 && !res.headers.get("content-type")?.includes("json")) {
-        window.location.assign("/login");
-        return;
-      }
       const data = await res.json();
       if (!res.ok) {
         setErrorMessage(data.error || `Could not load tables for "${dbName}".`);
@@ -777,11 +1011,16 @@ export default function UploadDatasetPage() {
     event.preventDefault();
     setErrorMessage("");
 
-    if (isKoboApi) {
+    if (isKoboLive) {
       if (!koboAssetUid.trim() || !koboApiToken.trim()) {
         setErrorMessage(
-          "Enter your Kobo Asset UID and API Token to pull submissions."
+          "Enter your Kobo API Token and Form Asset UID before running DQA."
         );
+        return;
+      }
+    } else if (isLiveLink) {
+      if (!liveUrl.trim()) {
+        setErrorMessage("Paste a live link URL before running DQA.");
         return;
       }
     } else if (isAthenaLive) {
@@ -832,17 +1071,19 @@ export default function UploadDatasetPage() {
           : {}),
     };
 
+    const activeSheetToSave = isLiveLink ? liveSelectedSheet : selectedSheet;
+
     setIsSubmitting(true);
     try {
       await saveAuditDraft({
-        file: isKoboApi || isAthenaLive ? null : selectedFile,
+        file: isLocalUpload ? selectedFile : null,
         sourcePlatform,
         projectName,
         checkPurpose,
         scoringMode,
         entityScope,
         worksheetNames,
-        selectedSheet,
+        selectedSheet: activeSheetToSave,
         detectedColumns,
         columnMapping,
         gpsMode,
@@ -850,6 +1091,10 @@ export default function UploadDatasetPage() {
         koboServerUrl,
         koboAssetUid,
         koboPreviewInfo,
+        liveUrl: isLiveLink ? liveUrl.trim() : "",
+        liveSheets,
+        liveSelectedSheet,
+        livePreviewInfo,
       });
 
       const formData = new FormData();
@@ -860,17 +1105,24 @@ export default function UploadDatasetPage() {
       formData.append("entityScope", entityScope);
       formData.append("uniqueKey", columnMapping.unique_key_column);
       formData.append("columnMapping", JSON.stringify(effectiveMapping));
-      if (selectedSheet) {
-        formData.append("sheetName", selectedSheet);
+      if (activeSheetToSave) {
+        formData.append("sheetName", activeSheetToSave);
       }
       if (templateName.trim()) {
         formData.append("templateName", templateName.trim());
       }
 
-      if (isKoboApi) {
+      if (isKoboLive) {
+        formData.append("sourceType", "kobo_api");
         formData.append("koboServerUrl", koboServerUrl);
-        formData.append("koboAssetUid", koboAssetUid);
-        formData.append("koboApiToken", koboApiToken);
+        formData.append("koboAssetUid", koboAssetUid.trim());
+        formData.append("koboApiToken", koboApiToken.trim());
+      } else if (isLiveLink) {
+        formData.append("sourceType", "live_link");
+        formData.append("liveUrl", liveUrl.trim());
+        if (liveToken.trim()) {
+          formData.append("liveToken", liveToken.trim());
+        }
       } else if (isAthenaLive) {
         formData.append("sourceType", "athena_live");
         formData.append("athenaRegion", resolvedAthenaRegion);
@@ -880,6 +1132,7 @@ export default function UploadDatasetPage() {
         formData.append("athenaDatabase", athenaDatabase);
         formData.append("athenaTable", athenaTable);
       } else {
+        formData.append("sourceType", "csv_excel");
         formData.append("file", selectedFile);
       }
 
@@ -910,13 +1163,15 @@ export default function UploadDatasetPage() {
   function handleAdvanceToStep2() {
     setErrorMessage("");
     if (!hasDetectedHeaders) {
-      setErrorMessage(
-        isKoboApi
-          ? "Connect your KoboToolbox form and detect columns before continuing."
-          : isAthenaLive
-            ? "Connect to AWS Athena and click Preview & Detect Columns before continuing."
-            : "Upload a valid .csv or .xlsx file first to detect column headers."
-      );
+      if (isKoboLive) {
+        setErrorMessage("Connect to KoboToolbox and detect columns before continuing.");
+      } else if (isLiveLink) {
+        setErrorMessage("Connect your live URL and detect columns before continuing.");
+      } else if (isAthenaLive) {
+        setErrorMessage("Connect to AWS Athena and preview a table before continuing.");
+      } else {
+        setErrorMessage("Upload a valid .csv or .xlsx file first to detect column headers.");
+      }
       return;
     }
     setCurrentStep(2);
@@ -930,6 +1185,14 @@ export default function UploadDatasetPage() {
     }
     setCurrentStep(3);
   }
+
+  const datasetLabel = isKoboLive
+    ? `Kobo Asset: ${koboAssetUid}`
+    : isAthenaLive
+      ? `Athena: ${athenaDatabase}.${athenaTable}`
+      : isLiveLink
+        ? liveUrl.trim() || SOURCE_LABELS[sourcePlatform]
+        : selectedFile?.name || "Uploaded Dataset";
 
   const mappedColumnsSummary = [
     ["Unique ID", columnMapping.unique_key_column],
@@ -960,8 +1223,8 @@ export default function UploadDatasetPage() {
           <div>
             <h1 className="page-heading">Upload &amp; Configure Audit</h1>
             <p className="page-tagline">
-              Choose your survey source, confirm column roles, and generate your
-              6-dimension DQA Readiness Score.
+              Connect a live survey form, online sheet, data warehouse, or upload
+              a CSV/Excel file to run your 6-dimension DQA audit.
             </p>
           </div>
         </div>
@@ -1011,18 +1274,18 @@ export default function UploadDatasetPage() {
           </nav>
 
           <form onSubmit={handleSubmit} className="form-stack" noValidate>
-            {/* STEP 1: Source & File */}
+            {/* STEP 1: 4-Category Source Selector */}
             {currentStep === 1 && (
               <div className="step-section">
                 <div className="field-group">
-                  <span className="field-label">Select Data Source</span>
+                  <span className="field-label">Choose Source Category</span>
                   <div
-                    className="source-tiles-grid"
+                    className="source-tiles-grid source-tiles-grid-4"
                     role="radiogroup"
-                    aria-label="Data source platform"
+                    aria-label="Data source category"
                   >
-                    {DATA_SOURCE_TILES.map((tile) => {
-                      const isSelected = tile.matches.includes(sourcePlatform);
+                    {CATEGORY_TILES.map((tile) => {
+                      const isSelected = sourceCategory === tile.id;
                       return (
                         <button
                           key={tile.id}
@@ -1032,14 +1295,11 @@ export default function UploadDatasetPage() {
                           className={`source-tile ${
                             isSelected ? "source-tile-active" : ""
                           }`}
-                          onClick={() => {
-                            setSourcePlatform(tile.defaultPlatform);
-                            setErrorMessage("");
-                          }}
+                          onClick={() => handleSelectCategory(tile)}
                         >
                           <div className="source-tile-top">
                             <span className="source-tile-icon">
-                              <SourceTileIcon kind={tile.icon} />
+                              <CategoryTileIcon kind={tile.icon} />
                             </span>
                             {isSelected && (
                               <span className="source-tile-check" aria-hidden="true">
@@ -1055,120 +1315,388 @@ export default function UploadDatasetPage() {
                   </div>
                 </div>
 
-                {isKoboGroup && (
-                  <div className="submode-row">
-                    <span className="field-label">KoboToolbox Method:</span>
-                    <div className="submode-pills">
-                      <button
-                        type="button"
-                        className={`submode-pill ${
-                          !isKoboApi ? "submode-pill-active" : ""
-                        }`}
-                        onClick={() => {
-                          setSourcePlatform("kobotoolbox_export");
-                          setErrorMessage("");
-                        }}
-                      >
-                        Upload Export (.csv / .xlsx)
-                      </button>
-                      <button
-                        type="button"
-                        className={`submode-pill ${
-                          isKoboApi ? "submode-pill-active" : ""
-                        }`}
-                        onClick={() => {
-                          setSourcePlatform("kobotoolbox_api");
-                          setErrorMessage("");
-                        }}
-                      >
-                        Live API Pull
-                      </button>
+                {/* CATEGORY 1: FORMS */}
+                {sourceCategory === "forms" && (
+                  <div className="athena-panel">
+                    <div className="submode-row" style={{ padding: "8px 12px", backgroundColor: "#ffffff" }}>
+                      <span className="field-label">Form Platform:</span>
+                      <div className="submode-pills">
+                        {FORMS_PLATFORMS.map((plat) => (
+                          <button
+                            key={plat.value}
+                            type="button"
+                            className={`submode-pill ${
+                              sourcePlatform === plat.value ? "submode-pill-active" : ""
+                            }`}
+                            onClick={() => handleSelectPlatformPill(plat.value)}
+                          >
+                            {plat.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
+
+                    {sourcePlatform === "kobotoolbox_api" && (
+                      <>
+                        <div className="athena-grid">
+                          <div className="field-group">
+                            <label htmlFor="kobo-server-url" className="field-label">
+                              Kobo Server URL
+                            </label>
+                            <input
+                              type="url"
+                              id="kobo-server-url"
+                              name="kobo_server_url"
+                              className="saas-input"
+                              autoComplete="off"
+                              value={koboServerUrl}
+                              onChange={(e) => setKoboServerUrl(e.target.value)}
+                            />
+                          </div>
+
+                          <MaskedTokenInput
+                            id="kobo-api-token"
+                            name="kobo_api_token"
+                            label="Kobo API Token"
+                            placeholder="Paste your Kobo API token"
+                            value={koboApiToken}
+                            onChange={(e) => setKoboApiToken(e.target.value)}
+                          />
+                        </div>
+
+                        <div className="athena-actions-row">
+                          <button
+                            type="button"
+                            className="secondary-btn"
+                            onClick={handleLoadKoboAssets}
+                            disabled={isLoadingKoboAssets}
+                          >
+                            {isLoadingKoboAssets ? "Loading Forms..." : "Load My Forms"}
+                          </button>
+                        </div>
+
+                        <div className="athena-grid">
+                          {koboAssets.length > 0 && (
+                            <div className="field-group">
+                              <label htmlFor="kobo-form-select" className="field-label">
+                                Select Survey Form ({koboAssets.length} found)
+                              </label>
+                              <select
+                                id="kobo-form-select"
+                                className="saas-select"
+                                value={koboAssetUid}
+                                onChange={(e) => {
+                                  const uid = e.target.value;
+                                  setKoboAssetUid(uid);
+                                  setKoboPreviewInfo("");
+                                  const found = koboAssets.find((a) => a.uid === uid);
+                                  if (found && !projectName.trim()) {
+                                    setProjectName(found.name);
+                                  }
+                                }}
+                              >
+                                {koboAssets.map((asset) => (
+                                  <option key={asset.uid} value={asset.uid}>
+                                    {asset.name} ({asset.submissionCount} submissions)
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
+
+                          <div className="field-group">
+                            <label htmlFor="kobo-asset-uid" className="field-label">
+                              Form Asset UID
+                            </label>
+                            <input
+                              type="text"
+                              id="kobo-asset-uid"
+                              name="kobo_asset_uid"
+                              className="saas-input"
+                              placeholder="e.g. aK7xP2..."
+                              autoComplete="off"
+                              value={koboAssetUid}
+                              onChange={(e) => setKoboAssetUid(e.target.value)}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="athena-preview-bar">
+                          <button
+                            type="button"
+                            className="btn-primary-cta"
+                            style={{ width: "auto", minWidth: "230px" }}
+                            onClick={handleFetchKoboPreview}
+                            disabled={isFetchingKobo}
+                          >
+                            {isFetchingKobo ? (
+                              <>
+                                <span className="spinner" aria-hidden="true" />
+                                <span>Connecting...</span>
+                              </>
+                            ) : (
+                              "Connect & Detect Columns"
+                            )}
+                          </button>
+                          {koboPreviewInfo && (
+                            <span className="detected-pill">{koboPreviewInfo}</span>
+                          )}
+                        </div>
+                      </>
+                    )}
+
+                    {sourcePlatform === "google_forms" && (
+                      <>
+                        <div className="athena-grid">
+                          <div className="field-group">
+                            <label htmlFor="google-forms-url" className="field-label">
+                              Linked Response Sheet URL
+                            </label>
+                            <input
+                              type="url"
+                              id="google-forms-url"
+                              name="google_forms_sheet_url"
+                              className="saas-input"
+                              placeholder="https://docs.google.com/spreadsheets/d/..."
+                              autoComplete="off"
+                              value={liveUrl}
+                              onChange={(e) => setLiveUrl(e.target.value)}
+                            />
+                            <span className="auth-hint">
+                              Paste the linked Google Sheet response link
+                            </span>
+                          </div>
+
+                          <MaskedTokenInput
+                            id="google-forms-token"
+                            name="google_forms_token"
+                            label="OAuth / Access Token (Optional)"
+                            placeholder="Only needed for private sheets"
+                            value={liveToken}
+                            onChange={(e) => setLiveToken(e.target.value)}
+                          />
+                        </div>
+
+                        <div className="athena-preview-bar">
+                          <button
+                            type="button"
+                            className="btn-primary-cta"
+                            style={{ width: "auto", minWidth: "230px" }}
+                            onClick={() => handleFetchLiveLinkPreview("")}
+                            disabled={isFetchingLiveLink}
+                          >
+                            {isFetchingLiveLink ? (
+                              <>
+                                <span className="spinner" aria-hidden="true" />
+                                <span>Connecting...</span>
+                              </>
+                            ) : (
+                              "Connect & Detect Columns"
+                            )}
+                          </button>
+                          {livePreviewInfo && (
+                            <span className="detected-pill">{livePreviewInfo}</span>
+                          )}
+                        </div>
+
+                        {liveSheets.length > 1 && (
+                          <div className="field-group">
+                            <label htmlFor="google-forms-tab" className="field-label">
+                              Worksheet Tab ({liveSheets.length} found)
+                            </label>
+                            <select
+                              id="google-forms-tab"
+                              className="saas-select"
+                              value={liveSelectedSheet}
+                              disabled={isFetchingLiveLink}
+                              onChange={(e) => handleFetchLiveLinkPreview(e.target.value)}
+                            >
+                              {liveSheets.map((s) => (
+                                <option key={s} value={s}>
+                                  {s}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        )}
+                      </>
+                    )}
+
+                    {sourcePlatform === "zoho_forms" && (
+                      <>
+                        <div className="athena-grid">
+                          <div className="field-group">
+                            <label htmlFor="zoho-forms-url" className="field-label">
+                              Zoho Form API / Live Export URL
+                            </label>
+                            <input
+                              type="url"
+                              id="zoho-forms-url"
+                              name="zoho_forms_url"
+                              className="saas-input"
+                              placeholder="https://forms.zoho.com/..."
+                              autoComplete="off"
+                              value={liveUrl}
+                              onChange={(e) => setLiveUrl(e.target.value)}
+                            />
+                          </div>
+
+                          <MaskedTokenInput
+                            id="zoho-forms-token"
+                            name="zoho_forms_token"
+                            label="API / OAuth Token (Optional)"
+                            placeholder="Optional Zoho access token"
+                            value={liveToken}
+                            onChange={(e) => setLiveToken(e.target.value)}
+                          />
+                        </div>
+
+                        <div className="athena-preview-bar">
+                          <button
+                            type="button"
+                            className="btn-primary-cta"
+                            style={{ width: "auto", minWidth: "230px" }}
+                            onClick={() => handleFetchLiveLinkPreview("")}
+                            disabled={isFetchingLiveLink}
+                          >
+                            {isFetchingLiveLink ? (
+                              <>
+                                <span className="spinner" aria-hidden="true" />
+                                <span>Connecting...</span>
+                              </>
+                            ) : (
+                              "Connect & Detect Columns"
+                            )}
+                          </button>
+                          {livePreviewInfo && (
+                            <span className="detected-pill">{livePreviewInfo}</span>
+                          )}
+                        </div>
+                      </>
+                    )}
                   </div>
                 )}
 
-                {isZohoGroup && (
-                  <div className="submode-row">
-                    <span className="field-label">Zoho Product:</span>
-                    <div className="submode-pills">
-                      <button
-                        type="button"
-                        className={`submode-pill ${
-                          sourcePlatform === "zoho_forms" ? "submode-pill-active" : ""
-                        }`}
-                        onClick={() => setSourcePlatform("zoho_forms")}
-                      >
-                        Zoho Forms
-                      </button>
-                      <button
-                        type="button"
-                        className={`submode-pill ${
-                          sourcePlatform === "zoho_sheet" ? "submode-pill-active" : ""
-                        }`}
-                        onClick={() => setSourcePlatform("zoho_sheet")}
-                      >
-                        Zoho Sheet
-                      </button>
+                {/* CATEGORY 2: ONLINE SHEETS */}
+                {sourceCategory === "online_sheets" && (
+                  <div className="athena-panel">
+                    <div className="submode-row" style={{ padding: "8px 12px", backgroundColor: "#ffffff" }}>
+                      <span className="field-label">Sheet Platform:</span>
+                      <div className="submode-pills">
+                        {SHEETS_PLATFORMS.map((plat) => (
+                          <button
+                            key={plat.value}
+                            type="button"
+                            className={`submode-pill ${
+                              sourcePlatform === plat.value ? "submode-pill-active" : ""
+                            }`}
+                            onClick={() => handleSelectPlatformPill(plat.value)}
+                          >
+                            {plat.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                )}
 
-                {isKoboApi ? (
-                  <div className="kobo-grid">
-                    <div className="field-group">
-                      <label htmlFor="kobo-server-url" className="field-label">
-                        Kobo Server URL
-                      </label>
-                      <input
-                        type="url"
-                        id="kobo-server-url"
-                        className="saas-input"
-                        value={koboServerUrl}
-                        onChange={(e) => setKoboServerUrl(e.target.value)}
+                    <div className="athena-grid">
+                      <div className="field-group">
+                        <label htmlFor="online-sheet-url" className="field-label">
+                          {sourcePlatform === "google_sheets"
+                            ? "Live Google Sheet URL"
+                            : "Live Zoho Sheet URL"}
+                        </label>
+                        <input
+                          type="url"
+                          id="online-sheet-url"
+                          name="online_sheet_url"
+                          className="saas-input"
+                          placeholder={
+                            sourcePlatform === "google_sheets"
+                              ? "https://docs.google.com/spreadsheets/d/..."
+                              : "https://sheet.zoho.com/..."
+                          }
+                          autoComplete="off"
+                          value={liveUrl}
+                          onChange={(e) => setLiveUrl(e.target.value)}
+                        />
+                      </div>
+
+                      <MaskedTokenInput
+                        id="online-sheet-token"
+                        name="online_sheet_token"
+                        label="API / Access Token (Optional)"
+                        placeholder="Only needed for private sheets"
+                        value={liveToken}
+                        onChange={(e) => setLiveToken(e.target.value)}
                       />
                     </div>
-                    <div className="field-group">
-                      <label htmlFor="kobo-asset-uid" className="field-label">
-                        Form Asset UID
-                      </label>
-                      <input
-                        type="text"
-                        id="kobo-asset-uid"
-                        className="saas-input"
-                        placeholder="e.g. aK7xP2..."
-                        value={koboAssetUid}
-                        onChange={(e) => setKoboAssetUid(e.target.value)}
-                      />
-                    </div>
-                    <div className="field-group">
-                      <label htmlFor="kobo-api-token" className="field-label">
-                        API Token
-                      </label>
-                      <input
-                        type="password"
-                        id="kobo-api-token"
-                        className="saas-input"
-                        placeholder="Paste Kobo API token"
-                        value={koboApiToken}
-                        onChange={(e) => setKoboApiToken(e.target.value)}
-                      />
-                    </div>
-                    <div className="field-group">
+
+                    <div className="athena-preview-bar">
                       <button
                         type="button"
-                        className="secondary-btn"
-                        onClick={handleFetchKoboPreview}
-                        disabled={isFetchingKobo}
+                        className="btn-primary-cta"
+                        style={{ width: "auto", minWidth: "230px" }}
+                        onClick={() => handleFetchLiveLinkPreview("")}
+                        disabled={isFetchingLiveLink}
                       >
-                        {isFetchingKobo ? "Connecting..." : "Connect & Detect Columns"}
+                        {isFetchingLiveLink ? (
+                          <>
+                            <span className="spinner" aria-hidden="true" />
+                            <span>Connecting...</span>
+                          </>
+                        ) : (
+                          "Connect & Detect Columns"
+                        )}
                       </button>
-                      {koboPreviewInfo && (
-                        <span className="dropzone-meta">{koboPreviewInfo}</span>
+                      {livePreviewInfo && (
+                        <span className="detected-pill">{livePreviewInfo}</span>
                       )}
                     </div>
+
+                    {liveSheets.length > 0 && (
+                      <div className="field-group">
+                        <label htmlFor="online-sheet-tab" className="field-label">
+                          Worksheet Tab ({liveSheets.length} found)
+                        </label>
+                        <select
+                          id="online-sheet-tab"
+                          className="saas-select"
+                          value={liveSelectedSheet}
+                          disabled={isFetchingLiveLink}
+                          onChange={(e) => handleFetchLiveLinkPreview(e.target.value)}
+                        >
+                          {liveSheets.map((s) => (
+                            <option key={s} value={s}>
+                              {s}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                   </div>
-                ) : isAthenaLive ? (
+                )}
+
+                {/* CATEGORY 3: DATABASE / WAREHOUSE */}
+                {sourceCategory === "warehouse" && (
                   <div className="athena-panel">
+                    <div className="submode-row" style={{ padding: "8px 12px", backgroundColor: "#ffffff" }}>
+                      <span className="field-label">Warehouse Provider:</span>
+                      <div className="submode-pills">
+                        {WAREHOUSE_PROVIDERS.map((prov) => (
+                          <button
+                            key={prov.value}
+                            type="button"
+                            className={`submode-pill ${
+                              sourcePlatform === prov.value ? "submode-pill-active" : ""
+                            }`}
+                            onClick={() => handleSelectPlatformPill(prov.value)}
+                          >
+                            {prov.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
                     <div className="athena-grid">
                       <div className="field-group">
                         <label htmlFor="athena-region-select" className="field-label">
@@ -1212,6 +1740,7 @@ export default function UploadDatasetPage() {
                         <input
                           type="text"
                           id="athena-output-bucket"
+                          name="athena_output_bucket"
                           className="saas-input"
                           placeholder="s3://your-athena-results-bucket/datacert/"
                           autoComplete="off"
@@ -1227,6 +1756,7 @@ export default function UploadDatasetPage() {
                         <input
                           type="text"
                           id="athena-access-key"
+                          name="athena_access_key_id"
                           className="saas-input"
                           placeholder="AKIA..."
                           autoComplete="off"
@@ -1235,64 +1765,14 @@ export default function UploadDatasetPage() {
                         />
                       </div>
 
-                      <div className="field-group">
-                        <label htmlFor="athena-secret-key" className="field-label">
-                          AWS Secret Access Key
-                        </label>
-                        <div className="password-input-wrap">
-                          <input
-                            type={showAthenaSecret ? "text" : "password"}
-                            id="athena-secret-key"
-                            className="saas-input password-input-padded"
-                            placeholder="Enter IAM secret access key"
-                            autoComplete="off"
-                            value={athenaSecretAccessKey}
-                            onChange={(e) => setAthenaSecretAccessKey(e.target.value)}
-                          />
-                          <button
-                            type="button"
-                            className="password-toggle-btn"
-                            onClick={() => setShowAthenaSecret((prev) => !prev)}
-                            aria-label={
-                              showAthenaSecret ? "Hide secret key" : "Show secret key"
-                            }
-                            aria-pressed={showAthenaSecret}
-                          >
-                            {showAthenaSecret ? (
-                              <svg
-                                width="18"
-                                height="18"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                aria-hidden="true"
-                              >
-                                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
-                                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
-                                <line x1="1" y1="1" x2="23" y2="23" />
-                              </svg>
-                            ) : (
-                              <svg
-                                width="18"
-                                height="18"
-                                viewBox="0 0 24 24"
-                                fill="none"
-                                stroke="currentColor"
-                                strokeWidth="2"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                aria-hidden="true"
-                              >
-                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                                <circle cx="12" cy="12" r="3" />
-                              </svg>
-                            )}
-                          </button>
-                        </div>
-                      </div>
+                      <MaskedTokenInput
+                        id="athena-secret-key"
+                        name="athena_secret_access_key"
+                        label="AWS Secret Access Key"
+                        placeholder="Enter IAM secret access key"
+                        value={athenaSecretAccessKey}
+                        onChange={(e) => setAthenaSecretAccessKey(e.target.value)}
+                      />
                     </div>
 
                     <div className="athena-actions-row">
@@ -1401,7 +1881,10 @@ export default function UploadDatasetPage() {
                       </div>
                     )}
                   </div>
-                ) : (
+                )}
+
+                {/* CATEGORY 4: UPLOAD FILE (ONLY category showing local file upload box) */}
+                {sourceCategory === "local_file" && (
                   <>
                     <div
                       className={`dropzone dropzone-studio ${
@@ -1514,7 +1997,6 @@ export default function UploadDatasetPage() {
                       </div>
                     </div>
 
-                    {/* Sheet Selector shown ONLY for .xlsx uploads */}
                     {worksheetNames.length > 0 && (
                       <div className="field-group">
                         <label htmlFor="worksheet-select" className="field-label">
@@ -1559,19 +2041,17 @@ export default function UploadDatasetPage() {
               <div className="step-section">
                 <div className="dataset-context-bar">
                   <div>
-                    <span className="field-label">
-                      {isKoboApi
-                        ? `Kobo Asset: ${koboAssetUid}`
-                        : isAthenaLive
-                          ? `Athena: ${athenaDatabase}.${athenaTable}`
-                          : selectedFile?.name || "Uploaded Dataset"}
-                    </span>
+                    <span className="field-label">{datasetLabel}</span>
                     <p className="dropzone-meta" style={{ margin: 0 }}>
                       {SOURCE_LABELS[sourcePlatform] || sourcePlatform}
                       {isAthenaLive && resolvedAthenaRegion
                         ? ` | Region: ${resolvedAthenaRegion}`
                         : ""}
-                      {selectedSheet ? ` | Sheet: ${selectedSheet}` : ""}
+                      {(isLiveLink ? liveSelectedSheet : selectedSheet)
+                        ? ` | Sheet: ${
+                            isLiveLink ? liveSelectedSheet : selectedSheet
+                          }`
+                        : ""}
                       {` | ${detectedColumns.length} columns detected`}
                     </p>
                   </div>
@@ -1580,7 +2060,7 @@ export default function UploadDatasetPage() {
                     className="secondary-btn"
                     onClick={() => setCurrentStep(1)}
                   >
-                    {isAthenaLive ? "Change Table" : "Change File"}
+                    Change Source
                   </button>
                 </div>
 
@@ -2006,11 +2486,7 @@ export default function UploadDatasetPage() {
                     <div className="review-stat-item">
                       <span className="review-stat-label">Project Wave</span>
                       <strong className="review-stat-value">
-                        {projectName.trim() ||
-                          (isAthenaLive
-                            ? `${athenaDatabase} ${athenaTable}`
-                            : selectedFile?.name) ||
-                          "Survey Audit"}
+                        {projectName.trim() || datasetLabel || "Survey Audit"}
                       </strong>
                     </div>
                     <div className="review-stat-item">
@@ -2021,16 +2497,16 @@ export default function UploadDatasetPage() {
                     </div>
                     <div className="review-stat-item">
                       <span className="review-stat-label">
-                        {isAthenaLive ? "Warehouse Table" : "Dataset / Sheet"}
+                        {isAthenaLive ? "Warehouse Table" : "Dataset / Connection"}
                       </span>
                       <strong className="review-stat-value">
-                        {isKoboApi
-                          ? `Asset ${koboAssetUid}`
-                          : isAthenaLive
-                            ? `${athenaDatabase}.${athenaTable} (${resolvedAthenaRegion})`
-                            : `${selectedFile?.name || "Uploaded file"}${
-                                selectedSheet ? ` (${selectedSheet})` : ""
-                              }`}
+                        {datasetLabel}
+                        {isAthenaLive && resolvedAthenaRegion
+                          ? ` (${resolvedAthenaRegion})`
+                          : ""}
+                        {(isLiveLink ? liveSelectedSheet : selectedSheet)
+                          ? ` (${isLiveLink ? liveSelectedSheet : selectedSheet})`
+                          : ""}
                       </strong>
                     </div>
                     <div className="review-stat-item">
