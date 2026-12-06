@@ -5,7 +5,7 @@ import AppShell from "../components/AppShell";
 export const metadata = {
   title: "DataCert | Survey Data Quality Assurance",
   description:
-    "Automated pre-deployment form auditing, six-dimension DQA readiness scoring, and agent payment clearance for Extension Africa.",
+    "Automated pre-deployment form auditing, six-dimension DQA readiness scoring, and agent payment approval.",
 };
 
 export default async function RootLayout({ children }) {

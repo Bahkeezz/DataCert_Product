@@ -75,7 +75,7 @@ export async function GET(_request, context) {
     wsSummary.columns = [{ width: 30 }, { width: 44 }];
     const summaryRows = [
       ["DataCert DQA Readiness & Excel Parity Workbook"],
-      ["Project / Survey Wave", run.project_name],
+      ["Check name", run.project_name],
       ["Source Platform", run.source_platform || run.source_type],
       [
         "Check Purpose",

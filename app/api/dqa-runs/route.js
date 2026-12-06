@@ -95,21 +95,7 @@ export async function GET(request) {
 
     const recentRuns = await sql`
       SELECT
-        id,
-        project_name,
-        check_purpose,
-        source_type,
-        source_platform,
-        scoring_mode,
-        unique_key_field,
-        column_mapping,
-        agent_summaries,
-        total_rows,
-        clean_rows,
-        flagged_rows_count,
-        readiness_score,
-        gate_status,
-        created_at
+      *
       FROM dqa_runs
       WHERE user_id = ${user.id}::uuid
       ORDER BY created_at DESC
@@ -364,6 +350,7 @@ export async function POST(request) {
       entityScope,
       mappingOverrides,
       templateName: String(formData.get("templateName") || "").trim(),
+      passMark: Number(formData.get("passMark")) === 98 ? 98 : 95,
     });
 
     let insertedRuns;
@@ -436,7 +423,7 @@ export async function POST(request) {
           return NextResponse.json(
             {
               error:
-                "Database migration required for live sync connectors. Run docs/migration_live_sync.sql in the Neon SQL Editor first.",
+                "Live connections aren't set up for this workspace yet. Upload a CSV or Excel file instead, or ask your administrator to finish setup.",
             },
             { status: 400 }
           );

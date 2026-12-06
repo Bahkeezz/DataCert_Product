@@ -25,7 +25,7 @@
 
 | Role | Hex | CSS Token | Notes |
 | :--- | :--- | :--- | :--- |
-| **Primary** | `#206542` | `--color-primary` | Extension Africa Forest Green for headings, brand mark, and primary buttons (hover: `#184D32`) |
+| **Primary** | `#206542` | `--color-primary` | DataCert Forest Green for headings, brand mark, and primary buttons (hover: `#184D32`) |
 | **Accent** | `#B3C03E` | `--color-accent` | Olive Green for subtle indicators, shield outline, and accent highlights (never small text on white) |
 | **Background** | `#F8FAFC` | `--color-bg` | Clean light slate page background |
 | **Surface** | `#FFFFFF` | `--color-surface` | Card, table, and form input surface |

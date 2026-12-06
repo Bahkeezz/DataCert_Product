@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 248 56" width="248" height="56" role="img" aria-labelledby="datacert-logo-light-title">
+  <title id="datacert-logo-light-title">DataCert</title>
+  <g id="datacert-mark">
+    <rect x="4" y="4" width="48" height="48" rx="12" fill="#206542"/>
+    <path d="M28 13L39 17.4V26.8C39 34.6 34.3 40.9 28 43.8C21.7 40.9 17 34.6 17 26.8V17.4L28 13Z" fill="#184D32" stroke="#B3C03E" stroke-width="1.5"/>
+    <path d="M23 28.2L26.5 31.7L33.5 24.4" fill="none" stroke="#FFFFFF" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="64" y="37" fill="#FFFFFF" font-family="Poppins, system-ui, -apple-system, 'Segoe UI', sans-serif" font-size="27" font-weight="700" letter-spacing="-0.4">Data<tspan fill="#B3C03E">Cert</tspan></text>
+</svg>

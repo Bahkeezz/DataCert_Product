@@ -9,9 +9,9 @@ const PLATFORM_LABELS = {
 };
 
 const AGENT_TYPE_LABELS = {
-  internal_farmex: "Internal FarmEx FBAs",
+  internal_farmex: "Our FBAs",
   external_excel: "External Enumerators (Excel Roster)",
-  both: "Both (Internal FarmEx + External Enumerators)",
+  both: "FBAs and external enumerators",
 };
 
 export default function FormCheckerPage() {
@@ -60,7 +60,7 @@ export default function FormCheckerPage() {
 
     if (!formFile) {
       setErrorMessage(
-        "Upload a draft form file (.xlsx, .xls, .csv, or .json) before clicking Check Form Readiness."
+        "Upload your draft form (Excel, CSV or JSON) first."
       );
       return;
     }
@@ -82,13 +82,13 @@ export default function FormCheckerPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMessage(data.error || "Could not audit this draft form.");
+        setErrorMessage(data.error || "We couldn't read this form. Make sure it's an XLSForm, CSV or JSON file.");
         return;
       }
       setActiveCheck(data.activeCheck);
       setRecentChecks(data.recentChecks || []);
     } catch {
-      setErrorMessage("Network error while auditing draft form.");
+      setErrorMessage("We couldn't reach DataCert. Check your internet connection and try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -104,10 +104,10 @@ export default function FormCheckerPage() {
     <main id="main-content" className="workspace-stack" tabIndex={-1}>
       <div className="page-intro no-print">
         <div>
-          <h1 className="page-heading">Pre-Deployment Form Checker</h1>
+          <h1 className="page-heading">Check a Form</h1>
           <p className="page-tagline">
-            Certify draft KoboToolbox, Google Forms, or Zoho Forms as
-            Field-Ready before agents go to the field.
+            Upload your draft form before fieldwork. We'll catch problems that
+            would give you bad data later.
           </p>
         </div>
         <a
@@ -115,7 +115,7 @@ export default function FormCheckerPage() {
           download
           className="sample-download-link"
         >
-          Sample XLSForm CSV
+          Try with a sample form
         </a>
       </div>
 
@@ -124,7 +124,7 @@ export default function FormCheckerPage() {
           <div className="controls-grid-3">
             <div className="field-group">
               <label htmlFor="form-platform-select" className="field-label">
-                Form Platform
+                Which form tool?
               </label>
               <select
                 id="form-platform-select"
@@ -140,7 +140,7 @@ export default function FormCheckerPage() {
 
             <div className="field-group">
               <label htmlFor="agent-type-select" className="field-label">
-                Enumerators / Agent Type
+                Who will fill in the form?
               </label>
               <select
                 id="agent-type-select"
@@ -148,15 +148,15 @@ export default function FormCheckerPage() {
                 value={agentType}
                 onChange={(e) => setAgentType(e.target.value)}
               >
-                <option value="both">Both (FarmEx + External)</option>
-                <option value="internal_farmex">Internal FarmEx FBAs</option>
-                <option value="external_excel">External Enumerators</option>
+                <option value="both">FBAs and external enumerators</option>
+                <option value="internal_farmex">Our FBAs only</option>
+                <option value="external_excel">External enumerators only</option>
               </select>
             </div>
 
             <div className="field-group">
               <label htmlFor="form-name-input" className="field-label">
-                Form Title (Optional)
+                Form name (optional)
               </label>
               <input
                 type="text"
@@ -172,7 +172,7 @@ export default function FormCheckerPage() {
           <div className="controls-grid">
             <div className="field-group">
               <span className="field-label">
-                Draft Form Schema or XLSForm (.xlsx, .csv, .json)
+                Your draft form
               </span>
               <div
                 className={`dropzone dropzone-compact ${
@@ -180,7 +180,7 @@ export default function FormCheckerPage() {
                 } ${formFile ? "dropzone-active-file" : ""}`}
                 role="button"
                 tabIndex={0}
-                aria-label="Upload draft form schema"
+                aria-label="Upload your draft form"
                 onClick={() => formInputRef.current?.click()}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
@@ -225,14 +225,14 @@ export default function FormCheckerPage() {
                 <span className="dropzone-meta">
                   {formFile
                     ? `${(formFile.size / 1024).toFixed(1)} KB | Click to replace`
-                    : "Supports Kobo XLSForm (.xlsx, .csv) and JSON"}
+                    : "XLSForm (Excel or CSV) or JSON"}
                 </span>
               </div>
             </div>
 
             <div className="field-group">
               <span className="field-label">
-                Optional FarmEx / Enumerator Roster (.csv, .xlsx)
+                Agent list (optional)
               </span>
               <div
                 className={`dropzone dropzone-compact ${
@@ -240,7 +240,7 @@ export default function FormCheckerPage() {
                 } ${rosterFile ? "dropzone-active-file" : ""}`}
                 role="button"
                 tabIndex={0}
-                aria-label="Upload optional enumerator roster"
+                aria-label="Upload agent list (optional)"
                 onClick={() => rosterInputRef.current?.click()}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
@@ -280,7 +280,7 @@ export default function FormCheckerPage() {
                 <span className="dropzone-meta">
                   {rosterFile
                     ? `${(rosterFile.size / 1024).toFixed(1)} KB | Click to replace`
-                    : "Optional: verifies agent IDs match onboarding list"}
+                    : "Add your agent list and we'll check the form uses the same IDs"}
                 </span>
               </div>
             </div>
@@ -297,7 +297,7 @@ export default function FormCheckerPage() {
             className="btn-primary-cta"
             disabled={isSubmitting}
           >
-            {isSubmitting ? "Auditing Draft Form..." : "Check Form Readiness"}
+            {isSubmitting ? "Checking your form…" : "Check my form"}
           </button>
         </form>
       </section>
@@ -309,12 +309,12 @@ export default function FormCheckerPage() {
               ? "certificate-card"
               : "blocked-card"
           }
-          aria-label="Form Readiness Audit Result"
+          aria-label="Form check result"
         >
           <div className="print-only-header">
             <img src="/logo.svg" alt="DataCert" className="brand-logo" />
             <span className="gate-badge gate-muted">
-              Pre-Deployment Gate Certificate
+              Form check certificate
             </span>
           </div>
 
@@ -322,8 +322,8 @@ export default function FormCheckerPage() {
             <div>
               <h2 className="section-heading">{activeCheck.form_name}</h2>
               <p className="page-tagline">
-                Platform: {PLATFORM_LABELS[activeCheck.platform] || activeCheck.platform}{" "}
-                | Agents:{" "}
+                {PLATFORM_LABELS[activeCheck.platform] || activeCheck.platform}{" "}
+                ·{" "}
                 {AGENT_TYPE_LABELS[activeCheck.agent_type] || activeCheck.agent_type}
               </p>
             </div>
@@ -337,8 +337,8 @@ export default function FormCheckerPage() {
                 }`}
               >
                 {activeCheck.status === "certified"
-                  ? "Certified Field-Ready"
-                  : "Blocked: Fix Before Launch"}
+                  ? "✓ Ready for the field"
+                  : "Fix these before launch"}
               </span>
 
               {activeCheck.status === "certified" && (
@@ -347,7 +347,7 @@ export default function FormCheckerPage() {
                   className="secondary-btn no-print"
                   onClick={() => window.print()}
                 >
-                  Print Certificate
+                  Print certificate
                 </button>
               )}
             </div>
@@ -357,11 +357,11 @@ export default function FormCheckerPage() {
             <li className="checklist-row-item">
               <div>
                 <p className="checklist-row-title">
-                  1. Agent-ID Gate &amp; Cascade Verification
+                  1. Agents must pick their ID from a list
                 </p>
                 <p className="checklist-row-desc">
                   {activeCheck.checks_detail?.agent_gate_note ||
-                    "Checks that agent IDs cannot be entered as unconstrained free text."}
+                    "Typed-in agent IDs lead to typos and payment mix-ups, so the form should use a list."}
                 </p>
               </div>
               <span
@@ -369,18 +369,18 @@ export default function FormCheckerPage() {
                   activeCheck.has_agent_id_gate ? "gate-green" : "gate-red"
                 }`}
               >
-                {activeCheck.has_agent_id_gate ? "Pass" : "Blocked"}
+                {activeCheck.has_agent_id_gate ? "✓ Pass" : "Must fix"}
               </span>
             </li>
 
             <li className="checklist-row-item">
               <div>
                 <p className="checklist-row-title">
-                  2. Mandatory Tracking Fields
+                  2. Each response can be traced
                 </p>
                 <p className="checklist-row-desc">
-                  Respondent Unique Key, Start/End Timestamps, and GPS
-                  geopoint/coordinates.
+                  The form records a response ID, start and end time, and GPS
+                  location.
                 </p>
               </div>
               <span
@@ -388,18 +388,18 @@ export default function FormCheckerPage() {
                   activeCheck.has_tracking_fields ? "gate-green" : "gate-red"
                 }`}
               >
-                {activeCheck.has_tracking_fields ? "Pass" : "Blocked"}
+                {activeCheck.has_tracking_fields ? "✓ Pass" : "Must fix"}
               </span>
             </li>
 
             <li className="checklist-row-item">
               <div>
                 <p className="checklist-row-title">
-                  3. Range &amp; Nigerian Phone Constraints
+                  3. Answers are checked as they're entered
                 </p>
                 <p className="checklist-row-desc">
-                  Numeric bounds on age/plot/yield and 11-digit Nigerian mobile
-                  regex rules.
+                  Sensible limits on age, farm size and yield, and phone numbers
+                  must be 11 digits.
                 </p>
               </div>
               <span
@@ -407,7 +407,7 @@ export default function FormCheckerPage() {
                   activeCheck.has_constraints ? "gate-green" : "gate-yellow"
                 }`}
               >
-                {activeCheck.has_constraints ? "Pass" : "Warning"}
+                {activeCheck.has_constraints ? "✓ Pass" : "Should fix"}
               </span>
             </li>
           </ul>
@@ -415,7 +415,7 @@ export default function FormCheckerPage() {
           {blockers.length > 0 && (
             <div style={{ marginTop: "16px" }}>
               <h3 className="card-subheading">
-                Hard Blockers to Fix ({blockers.length})
+                Must fix before launch ({blockers.length})
               </h3>
               <ul className="checklist-rows" style={{ marginTop: "8px" }}>
                 {blockers.map((b, idx) => (
@@ -449,7 +449,7 @@ export default function FormCheckerPage() {
       {recentChecks.length > 0 && (
         <section className="saas-card no-print" aria-label="Recent form checks">
           <div className="table-card-header">
-            <h2 className="card-subheading">Saved Form Audits in Neon</h2>
+            <h2 className="card-subheading">Your recent form checks</h2>
             <span className="gate-badge gate-muted tabular-nums">
               {recentChecks.length} forms
             </span>
@@ -458,8 +458,8 @@ export default function FormCheckerPage() {
             <table className="audit-table">
               <thead>
                 <tr>
-                  <th scope="col">Form Name</th>
-                  <th scope="col">Platform</th>
+                  <th scope="col">Form</th>
+                  <th scope="col">Tool</th>
                   <th scope="col">Status</th>
                   <th scope="col">Action</th>
                 </tr>
@@ -477,7 +477,7 @@ export default function FormCheckerPage() {
                           fc.status === "certified" ? "gate-green" : "gate-red"
                         }`}
                       >
-                        {fc.status === "certified" ? "Field-Ready" : "Blocked"}
+                        {fc.status === "certified" ? "✓ Ready" : "Needs fixes"}
                       </span>
                     </td>
                     <td>
@@ -486,7 +486,7 @@ export default function FormCheckerPage() {
                         className="neutral-btn"
                         onClick={() => setActiveCheck(fc)}
                       >
-                        View Report
+                        Open →
                       </button>
                     </td>
                   </tr>

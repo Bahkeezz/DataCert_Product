@@ -51,14 +51,14 @@ export default function LoginPage() {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setErrorMessage(
-          data.error || "Sign-in failed. Check your credentials and try again."
+          data.error || "That email and password don't match. Check them and try again."
         );
         return;
       }
 
       window.location.assign(nextPath);
     } catch {
-      setErrorMessage("Network error while signing in. Please try again.");
+      setErrorMessage("We couldn't reach DataCert. Check your internet connection and try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -71,10 +71,10 @@ export default function LoginPage() {
 
   return (
     <AuthSplitShell
-      kicker="Extension Africa DataCert"
+      kicker="Welcome back"
       headingId="login-heading"
-      title="Sign in to your workspace"
-      subtitle="Access your saved DQA audits, agent clearance workflows, and form checks."
+      title="Sign in to DataCert"
+      subtitle="Pick up where you left off with your data checks and payment approvals."
       footerPrompt="New to DataCert?"
       footerLinkText="Create an account"
       footerLinkHref={signupHref}
@@ -94,7 +94,7 @@ export default function LoginPage() {
             id="login-email"
             type="email"
             className="saas-input"
-            placeholder="name@extensionafrica.org"
+            placeholder="name@yourorganisation.org"
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -120,7 +120,7 @@ export default function LoginPage() {
             disabled={isSubmitting}
           >
             {isSubmitting && <span className="spinner" aria-hidden="true" />}
-            <span>{isSubmitting ? "Signing in..." : "Sign In"}</span>
+            <span>{isSubmitting ? "Signing in…" : "Sign in"}</span>
           </button>
         </div>
       </form>

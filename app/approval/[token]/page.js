@@ -45,7 +45,7 @@ export default function DigitalApprovalPage() {
         const data = await res.json();
         if (!res.ok) {
           if (!cancelled) {
-            setErrorMessage(data.error || "Approval link not found.");
+            setErrorMessage(data.error || "This approval link doesn't work. It may have been replaced by a newer one.");
           }
           return;
         }
@@ -54,7 +54,7 @@ export default function DigitalApprovalPage() {
         }
       } catch {
         if (!cancelled) {
-          setErrorMessage("Network error while loading approval link.");
+          setErrorMessage("We couldn't reach DataCert. Check your internet connection and try again.");
         }
       } finally {
         if (!cancelled) setIsLoading(false);
@@ -72,7 +72,7 @@ export default function DigitalApprovalPage() {
     setFeedbackMsg("");
 
     if (opsName.trim().length < 2) {
-      setErrorMessage("Enter your full name as Operations Lead to sign off.");
+      setErrorMessage("Enter your full name to approve.");
       return;
     }
 
@@ -85,14 +85,14 @@ export default function DigitalApprovalPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMessage(data.error || "Could not record Operations approval.");
+        setErrorMessage(data.error || "We couldn't save your approval. Try again.");
         return;
       }
       setApproval(data.approval);
-      setFeedbackMsg(data.message || "Operations approval recorded.");
+      setFeedbackMsg(data.message || "Thanks, your approval is saved. Finance can now see this list.");
       setStage("finance");
     } catch {
-      setErrorMessage("Network error while saving Operations approval.");
+      setErrorMessage("We couldn't reach DataCert. Check your internet connection and try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -117,7 +117,7 @@ export default function DigitalApprovalPage() {
             {errorMessage || "This approval link could not be found."}
           </p>
           <Link href="/clearance" className="secondary-btn">
-            Return to Agent Clearance
+            Go to DataCert
           </Link>
         </section>
       </main>
@@ -137,17 +137,17 @@ export default function DigitalApprovalPage() {
       <div className="print-only-header">
         <img src="/logo.svg" alt="DataCert" className="brand-logo" />
         <span className="gate-badge gate-green">
-          Verified Digital Payment Clearance
+          Payment approval
         </span>
       </div>
 
       <div className="results-topbar no-print">
         <div>
-          <h1 className="page-heading">3-Stage Digital Payment Clearance</h1>
+          <h1 className="page-heading">Agent payment approval</h1>
           <p className="page-tagline">
-            {approval.project_name} | Dataset Score:{" "}
+            {approval.project_name} · Quality score:{" "}
             {Number(approval.readiness_score).toFixed(1)}% ({approval.clean_rows}{" "}
-            / {approval.total_rows} clean rows)
+            of {approval.total_rows} rows passed)
           </p>
         </div>
 
@@ -159,7 +159,7 @@ export default function DigitalApprovalPage() {
             className={`clearance-tab ${stage === "ops" ? "clearance-tab-active" : ""}`}
             onClick={() => setStage("ops")}
           >
-            Stage 2: Operations Review
+            Operations
           </button>
           <button
             type="button"
@@ -168,7 +168,7 @@ export default function DigitalApprovalPage() {
             className={`clearance-tab ${stage === "finance" ? "clearance-tab-active" : ""}`}
             onClick={() => setStage("finance")}
           >
-            Stage 3: Finance View
+            Finance
           </button>
         </div>
       </div>
@@ -176,10 +176,10 @@ export default function DigitalApprovalPage() {
       {/* 3-Stage Chain Status Cards */}
       <section className="approval-chain-grid" aria-label="Approval verification trail">
         <div className="approval-stamp-card approval-stamp-done">
-          <span className="step-pill">Stage 1: M&amp;E Officer</span>
+          <span className="step-pill">Step 1 · M&amp;E</span>
           <strong className="stamp-name">{approval.me_approved_by}</strong>
           <span className="stamp-time tabular-nums">
-            Verified {formatDateTime(approval.me_approved_at)}
+            Approved {formatDateTime(approval.me_approved_at)}
           </span>
         </div>
 
@@ -188,14 +188,14 @@ export default function DigitalApprovalPage() {
             opsApproved ? "approval-stamp-done" : "approval-stamp-pending"
           }`}
         >
-          <span className="step-pill">Stage 2: Operations Lead</span>
+          <span className="step-pill">Step 2 · Operations</span>
           <strong className="stamp-name">
-            {opsApproved ? approval.ops_approved_by : "Awaiting Sign-Off"}
+            {opsApproved ? approval.ops_approved_by : "Waiting for approval"}
           </strong>
           <span className="stamp-time tabular-nums">
             {opsApproved
-              ? `Verified ${formatDateTime(approval.ops_approved_at)}`
-              : "Review cleared & held agents below"}
+              ? `Approved ${formatDateTime(approval.ops_approved_at)}`
+              : "Check the list below, then approve"}
           </span>
         </div>
 
@@ -204,14 +204,14 @@ export default function DigitalApprovalPage() {
             opsApproved ? "approval-stamp-done" : ""
           }`}
         >
-          <span className="step-pill">Stage 3: Finance Filing</span>
+          <span className="step-pill">Step 3 · Finance</span>
           <strong className="stamp-name">
-            {opsApproved ? "Unlocked for Payment" : "Locked"}
+            {opsApproved ? "Ready to pay" : "Not yet"}
           </strong>
           <span className="stamp-time">
             {opsApproved
-              ? `${clearedAgents.length} agents authorized`
-              : "Unlocks after Operations approves"}
+              ? `${clearedAgents.length} agents approved`
+              : "Opens after Operations approves"}
           </span>
         </div>
       </section>
@@ -231,18 +231,17 @@ export default function DigitalApprovalPage() {
       {/* Stage 3 Locked Guard */}
       {stage === "finance" && !opsApproved ? (
         <section className="saas-card empty-state-box">
-          <h2 className="card-subheading">Finance View Locked</h2>
+          <h2 className="card-subheading">Not ready for Finance yet</h2>
           <p className="page-tagline">
-            Both M&amp;E Officer and Operations Lead must approve before Finance
-            payment filing is unlocked. Switch to Stage 2: Operations Review to
-            sign off.
+            Operations needs to approve this list first. If you're from
+            Operations, approve it on the Operations tab.
           </p>
           <button
             type="button"
             className="secondary-btn"
             onClick={() => setStage("ops")}
           >
-            Go to Operations Review
+            Go to Operations
           </button>
         </section>
       ) : (
@@ -251,7 +250,7 @@ export default function DigitalApprovalPage() {
           {stage === "ops" && !opsApproved && (
             <section className="saas-card no-print" aria-label="Approve as Operations">
               <h2 className="card-subheading" style={{ marginBottom: "8px" }}>
-                Approve as Operations
+                Approve this list
               </h2>
               <p className="page-tagline" style={{ marginBottom: "16px" }}>
                 Confirm you have reviewed the {clearedAgents.length} Cleared
@@ -262,7 +261,7 @@ export default function DigitalApprovalPage() {
               <form onSubmit={handleOpsApprove} className="approval-inline-form">
                 <div className="field-group" style={{ flex: "1 1 260px" }}>
                   <label htmlFor="ops-approver-name" className="field-label">
-                    Operations Lead Full Name
+                    Your full name
                   </label>
                   <input
                     type="text"
@@ -279,7 +278,7 @@ export default function DigitalApprovalPage() {
                   style={{ width: "auto", minWidth: "220px" }}
                   disabled={isSubmitting}
                 >
-                  {isSubmitting ? "Recording Sign-Off..." : "Approve as Operations"}
+                  {isSubmitting ? "Saving…" : "Approve payments"}
                 </button>
               </form>
             </section>
@@ -302,7 +301,7 @@ export default function DigitalApprovalPage() {
                 style={{ width: "auto", minWidth: "180px" }}
                 onClick={() => window.print()}
               >
-                Print / Save PDF
+                Print or save PDF
               </button>
             </div>
           )}
@@ -323,16 +322,16 @@ export default function DigitalApprovalPage() {
                     <th scope="col">#</th>
                     <th scope="col">Agent ID</th>
                     <th scope="col">Agent Name</th>
-                    <th scope="col">Clean / Total Rows</th>
-                    <th scope="col">DQA Score</th>
-                    <th scope="col">Verification Status</th>
+                    <th scope="col">Passed rows</th>
+                    <th scope="col">Score</th>
+                    <th scope="col">Status</th>
                   </tr>
                 </thead>
                 <tbody>
                   {clearedAgents.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="empty-table-cell">
-                        No cleared agents recorded in this snapshot.
+                        No agents were approved in this list.
                       </td>
                     </tr>
                   ) : (
@@ -376,10 +375,10 @@ export default function DigitalApprovalPage() {
                     <tr>
                       <th scope="col">Agent ID</th>
                       <th scope="col">Agent Name</th>
-                      <th scope="col">Clean / Total Rows</th>
-                      <th scope="col">DQA Score</th>
-                      <th scope="col">Open Flags</th>
-                      <th scope="col">Hold Reason</th>
+                      <th scope="col">Passed rows</th>
+                      <th scope="col">Score</th>
+                      <th scope="col">Issues left</th>
+                      <th scope="col">Why on hold</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -396,7 +395,7 @@ export default function DigitalApprovalPage() {
                         <td className="row-num-cell">{ag.open_issue_count}</td>
                         <td>
                           <span className="gate-badge gate-red">
-                            {ag.status_label || "Return to Field"}
+                            {ag.status_label || "Send back to field"}
                           </span>
                         </td>
                       </tr>

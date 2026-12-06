@@ -53,7 +53,7 @@ export async function POST(request) {
       return NextResponse.json(
         {
           error:
-            "Users table not found. Run docs/migration_auth.sql in the Neon SQL Editor first.",
+            "Sign-in isn't available yet because setup isn't finished. Contact your administrator.",
         },
         { status: 400 }
       );

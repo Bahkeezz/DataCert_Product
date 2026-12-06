@@ -8,267 +8,17 @@ import {
   parseJsonBody,
   validateUploadedFile,
 } from "../../../lib/api-guards";
+import { evaluateDatasetDqa } from "../../../lib/dqa-engine";
 import {
-  classifyAgentClearance,
-  computeOverallScore,
-  evaluateDatasetDqa,
-  gateFromScore,
-} from "../../../lib/dqa-engine";
+  loadClearancePayload,
+  recalculateRunState,
+} from "../../../lib/clearance-state";
 import {
   parseDatasetBuffer,
   SpreadsheetParseError,
 } from "../../../lib/spreadsheet";
 
 export const dynamic = "force-dynamic";
-
-const DIMENSION_ORDER = [
-  "completeness",
-  "validity",
-  "consistency",
-  "integrity",
-  "timeliness",
-  "accuracy",
-];
-
-function sortDimensions(dimensions) {
-  return [...dimensions].sort(
-    (a, b) =>
-      DIMENSION_ORDER.indexOf(a.dimension_name) -
-      DIMENSION_ORDER.indexOf(b.dimension_name)
-  );
-}
-
-async function loadClearancePayload(requestedRunId, userId) {
-  const recentRuns = await sql`
-    SELECT
-      id,
-      project_name,
-      check_purpose,
-      source_type,
-      source_platform,
-      scoring_mode,
-      unique_key_field,
-      column_mapping,
-      agent_summaries,
-      total_rows,
-      clean_rows,
-      flagged_rows_count,
-      readiness_score,
-      gate_status,
-      created_at
-    FROM dqa_runs
-    WHERE user_id = ${userId}::uuid
-    ORDER BY created_at DESC
-    LIMIT 15
-  `;
-
-  if (recentRuns.length === 0) {
-    return {
-      activeRun: null,
-      dimensions: [],
-      flaggedRows: [],
-      recentRuns: [],
-      approval: null,
-      migrationPending: false,
-    };
-  }
-
-  const activeRun =
-    (requestedRunId && recentRuns.find((r) => r.id === requestedRunId)) ||
-    recentRuns[0];
-
-  const [dimensions, flaggedRows] = await Promise.all([
-    sql`
-      SELECT *
-      FROM dimension_scores
-      WHERE run_id = ${activeRun.id}::uuid
-    `,
-    sql`
-      SELECT *
-      FROM flagged_rows
-      WHERE run_id = ${activeRun.id}::uuid
-      ORDER BY agent_id ASC, row_number ASC, dimension_name ASC
-    `,
-  ]);
-
-  let approval = null;
-  let migrationPending = false;
-  try {
-    const approvalRows = await sql`
-      SELECT *
-      FROM clearance_approvals
-      WHERE run_id = ${activeRun.id}::uuid
-      ORDER BY created_at DESC
-      LIMIT 1
-    `;
-    approval = approvalRows[0] || null;
-  } catch (err) {
-    const msg = String(err?.message || "").toLowerCase();
-    if (err?.code === "42P01" || msg.includes("clearance_approvals")) {
-      migrationPending = true;
-    } else {
-      throw err;
-    }
-  }
-
-  return {
-    activeRun,
-    dimensions: sortDimensions(dimensions),
-    flaggedRows,
-    recentRuns,
-    approval,
-    migrationPending,
-  };
-}
-
-async function recalculateRunState(runId, userId) {
-  const runs = await sql`
-    SELECT *
-    FROM dqa_runs
-    WHERE id = ${runId}::uuid
-      AND user_id = ${userId}::uuid
-    LIMIT 1
-  `;
-  if (runs.length === 0) return null;
-  const run = runs[0];
-
-  const [dimensions, allFlags] = await Promise.all([
-    sql`SELECT * FROM dimension_scores WHERE run_id = ${runId}::uuid`,
-    sql`SELECT * FROM flagged_rows WHERE run_id = ${runId}::uuid`,
-  ]);
-
-  const openFlags = allFlags.filter((f) => f.resolution_status === "open");
-  const openRowSet = new Set(openFlags.map((f) => f.row_number));
-  const newFlaggedRowsCount = openRowSet.size;
-  const newCleanRows = Math.max(0, Number(run.total_rows) - newFlaggedRowsCount);
-
-  // Recalculate agent summaries without double counting
-  const existingAgents = Array.isArray(run.agent_summaries)
-    ? run.agent_summaries
-    : [];
-  const hasMappedAgents = existingAgents.length > 0;
-
-  let updatedAgents = [];
-  if (hasMappedAgents) {
-    const agentMap = new Map();
-    for (const a of existingAgents) {
-      agentMap.set(a.agent_id, {
-        ...a,
-        open_row_nums: new Set(),
-        issue_count: 0,
-        resolved_count: 0,
-        has_integrity_flag: false,
-      });
-    }
-    for (const f of allFlags) {
-      if (!agentMap.has(f.agent_id)) {
-        agentMap.set(f.agent_id, {
-          agent_id: f.agent_id,
-          agent_name: f.agent_name,
-          total_rows: 1,
-          open_row_nums: new Set(),
-          issue_count: 0,
-          resolved_count: 0,
-          has_integrity_flag: false,
-        });
-      }
-      const rec = agentMap.get(f.agent_id);
-      if (f.resolution_status === "open") {
-        rec.open_row_nums.add(f.row_number);
-        rec.issue_count += 1;
-        if (f.dimension_name === "integrity") {
-          rec.has_integrity_flag = true;
-        }
-      } else {
-        rec.resolved_count += 1;
-      }
-    }
-
-    updatedAgents = Array.from(agentMap.values())
-      .map((a) => {
-        const flaggedCount = a.open_row_nums.size;
-        const cleanCount = Math.max(0, Number(a.total_rows) - flaggedCount);
-        const scorePct =
-          Number(a.total_rows) > 0
-            ? Number(((cleanCount / Number(a.total_rows)) * 100).toFixed(2))
-            : 100;
-        const category = classifyAgentClearance({
-          scorePct,
-          openFlags: flaggedCount,
-          resolvedFlags: a.resolved_count,
-          hasIntegrityFlag: a.has_integrity_flag,
-          thresholdPct: 95,
-        });
-        return {
-          agent_id: a.agent_id,
-          agent_name: a.agent_name || null,
-          total_rows: Number(a.total_rows),
-          clean_rows: cleanCount,
-          flagged_rows: flaggedCount,
-          issue_count: a.issue_count,
-          resolved_count: a.resolved_count,
-          has_integrity_flag: a.has_integrity_flag,
-          score_pct: scorePct,
-          clearance_category: category,
-          payout_status: category.startsWith("cleared") ? "cleared" : "paused",
-        };
-      })
-      .sort((a, b) => a.score_pct - b.score_pct);
-  }
-
-  // Update each applicable dimension_score based on remaining open flags per dimension
-  const updatedDims = [];
-  for (const d of dimensions) {
-    if (!d.is_applicable) {
-      updatedDims.push(d);
-      continue;
-    }
-    const openDimFlags = openFlags.filter(
-      (f) => f.dimension_name === d.dimension_name
-    );
-    const openDimRows = new Set(openDimFlags.map((f) => f.row_number)).size;
-
-    let newPassed = Number(d.total_count);
-    if (d.dimension_name === "completeness") {
-      // Keep proportional improvement when open completeness flags are resolved
-      newPassed = openDimRows === 0 ? Number(d.total_count) : Number(d.passed_count);
-    } else {
-      newPassed = Math.max(0, Number(d.total_count) - openDimRows);
-    }
-
-    const newPct =
-      Number(d.total_count) > 0
-        ? Number(((newPassed / Number(d.total_count)) * 100).toFixed(2))
-        : 100;
-
-    await sql`
-      UPDATE dimension_scores
-      SET passed_count = ${newPassed}, score_pct = ${newPct}
-      WHERE id = ${d.id}::uuid
-    `;
-    updatedDims.push({ ...d, passed_count: newPassed, score_pct: newPct });
-  }
-
-  const newReadiness = computeOverallScore(
-    updatedDims,
-    run.scoring_mode || "equal"
-  );
-  const newGate = gateFromScore(newReadiness);
-
-  await sql`
-    UPDATE dqa_runs
-    SET
-      clean_rows = ${newCleanRows},
-      flagged_rows_count = ${newFlaggedRowsCount},
-      readiness_score = ${newReadiness},
-      gate_status = ${newGate},
-      agent_summaries = ${JSON.stringify(updatedAgents)}::jsonb
-    WHERE id = ${runId}::uuid
-      AND user_id = ${userId}::uuid
-  `;
-
-  return loadClearancePayload(runId, userId);
-}
 
 export async function GET(request) {
   try {
@@ -290,7 +40,7 @@ export async function GET(request) {
   } catch (error) {
     console.error("GET /api/clearance failed:", error);
     return NextResponse.json(
-      { error: "Could not load clearance data from Neon." },
+      { error: "We couldn't load your payment approvals. Try again in a moment." },
       { status: 500 }
     );
   }
@@ -471,7 +221,12 @@ export async function POST(request) {
         WHERE run_id = ${runId}::uuid
       `;
 
-      const threshold = Number(passThreshold) === 98 ? 98 : 95;
+      // Use the pass mark saved with the check; fall back to the request for older checks
+      const threshold =
+        Number(run.column_mapping?.pass_mark) === 98 ||
+        (run.column_mapping?.pass_mark == null && Number(passThreshold) === 98)
+          ? 98
+          : 95;
       const clearedSnapshot = [];
       const heldSnapshot = [];
 
@@ -546,7 +301,7 @@ export async function POST(request) {
           return NextResponse.json(
             {
               error:
-                "Table clearance_approvals does not exist yet. Run docs/migration_approvals.sql in your Neon SQL Editor first.",
+                "Payment approvals aren't set up for this workspace yet. Ask your administrator to finish setup.",
             },
             { status: 400 }
           );
@@ -657,7 +412,7 @@ export async function POST(request) {
     }
     console.error("POST /api/clearance failed:", error);
     return NextResponse.json(
-      { error: "Could not update clearance status in Neon." },
+      { error: "We couldn't save that change. Try again in a moment." },
       { status: 500 }
     );
   }

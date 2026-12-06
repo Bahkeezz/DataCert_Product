@@ -3,52 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { loadAuditDraft, saveAuditDraft } from "../lib/draft-storage";
-
-const CATEGORY_TILES = [
-  {
-    id: "forms",
-    label: "Forms",
-    subtitle: "KoboToolbox, Google, Zoho",
-    defaultPlatform: "kobotoolbox_api",
-    icon: "forms",
-  },
-  {
-    id: "online_sheets",
-    label: "Online Sheets",
-    subtitle: "Google Sheets, Zoho Sheet",
-    defaultPlatform: "google_sheets",
-    icon: "online_sheets",
-  },
-  {
-    id: "warehouse",
-    label: "Database / Warehouse",
-    subtitle: "Amazon Athena & SQL",
-    defaultPlatform: "athena",
-    icon: "warehouse",
-  },
-  {
-    id: "local_file",
-    label: "Upload File (CSV / Excel)",
-    subtitle: "Local .csv or .xlsx",
-    defaultPlatform: "excel_csv",
-    icon: "upload",
-  },
-];
-
-const FORMS_PLATFORMS = [
-  { value: "kobotoolbox_api", label: "KoboToolbox" },
-  { value: "google_forms", label: "Google Forms" },
-  { value: "zoho_forms", label: "Zoho Forms" },
-];
-
-const SHEETS_PLATFORMS = [
-  { value: "google_sheets", label: "Google Sheets" },
-  { value: "zoho_sheet", label: "Zoho Sheet" },
-];
-
-const WAREHOUSE_PROVIDERS = [
-  { value: "athena", label: "Amazon Athena" },
-];
+import DataSourceSelect from "./DataSourceSelect";
 
 const ATHENA_REGIONS = [
   { value: "us-east-1", label: "US East (N. Virginia) - us-east-1" },
@@ -57,83 +12,35 @@ const ATHENA_REGIONS = [
   { value: "eu-central-1", label: "Europe (Frankfurt) - eu-central-1" },
   { value: "af-south-1", label: "Africa (Cape Town) - af-south-1" },
   { value: "ap-southeast-1", label: "Asia Pacific (Singapore) - ap-southeast-1" },
-  { value: "__custom__", label: "Custom AWS Region..." },
+  { value: "__custom__", label: "Other region…" },
 ];
 
 const SOURCE_LABELS = {
-  kobotoolbox_api: "KoboToolbox (Live API)",
-  google_forms: "Google Forms (Linked Sheet)",
-  google_sheets: "Google Sheets (Live URL)",
-  zoho_forms: "Zoho Forms (Live API / Link)",
-  zoho_sheet: "Zoho Sheet (Live URL)",
-  athena: "Amazon Athena (Live Warehouse Query)",
-  excel_csv: "Upload File (CSV / Excel)",
+  kobotoolbox_api: "KoboToolbox",
+  google_forms: "Google Forms",
+  google_sheets: "Google Sheets",
+  zoho_forms: "Zoho Forms",
+  zoho_sheet: "Zoho Sheet",
+  athena: "Amazon Athena",
+  excel_csv: "Uploaded file",
 };
 
 function categoryFromPlatform(platform) {
+  if (platform === "kobotoolbox_api" || platform === "kobotoolbox_export") {
+    return "forms";
+  }
   if (
-    platform === "kobotoolbox_api" ||
-    platform === "kobotoolbox_export" ||
+    platform === "google_sheets" ||
+    platform === "zoho_sheet" ||
     platform === "google_forms" ||
     platform === "zoho_forms"
   ) {
-    return "forms";
-  }
-  if (platform === "google_sheets" || platform === "zoho_sheet") {
     return "online_sheets";
   }
   if (platform === "athena") {
     return "warehouse";
   }
   return "local_file";
-}
-
-function CategoryTileIcon({ kind }) {
-  const props = {
-    width: 18,
-    height: 18,
-    viewBox: "0 0 24 24",
-    fill: "none",
-    stroke: "currentColor",
-    strokeWidth: 1.9,
-    strokeLinecap: "round",
-    strokeLinejoin: "round",
-    "aria-hidden": true,
-  };
-  if (kind === "forms") {
-    return (
-      <svg {...props}>
-        <rect x="4" y="3" width="16" height="18" rx="2" />
-        <path d="M9 10l2 2 4-4" />
-        <line x1="8" y1="16" x2="16" y2="16" />
-      </svg>
-    );
-  }
-  if (kind === "online_sheets") {
-    return (
-      <svg {...props}>
-        <rect x="3" y="4" width="18" height="16" rx="2" />
-        <line x1="3" y1="10" x2="21" y2="10" />
-        <line x1="9" y1="10" x2="9" y2="20" />
-      </svg>
-    );
-  }
-  if (kind === "warehouse") {
-    return (
-      <svg {...props}>
-        <ellipse cx="12" cy="5" rx="8" ry="3" />
-        <path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5" />
-        <path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3" />
-      </svg>
-    );
-  }
-  return (
-    <svg {...props}>
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-      <polyline points="17 8 12 3 7 8" />
-      <line x1="12" y1="3" x2="12" y2="15" />
-    </svg>
-  );
 }
 
 function MaskedTokenInput({
@@ -211,9 +118,9 @@ function MaskedTokenInput({
 }
 
 const ENTITY_SCOPES = [
-  { value: "farmer", label: "Farmer Dataset" },
-  { value: "agent", label: "Agent (FBA) Dataset" },
-  { value: "field_survey_both", label: "Field Survey (Agents + Farmers)" },
+  { value: "farmer", label: "Farmers only" },
+  { value: "agent", label: "Agents only" },
+  { value: "field_survey_both", label: "Agents and farmers" },
 ];
 
 const AUTO_KEY_PRIORITY = [
@@ -405,6 +312,7 @@ export default function UploadWorkspace() {
   const [projectName, setProjectName] = useState("");
   const [checkPurpose, setCheckPurpose] = useState("field_survey");
   const [scoringMode, setScoringMode] = useState("weighted");
+  const [passMark, setPassMark] = useState(95);
 
   const [savedMappings, setSavedMappings] = useState([]);
   const [selectedSavedTemplate, setSelectedSavedTemplate] = useState("");
@@ -501,15 +409,20 @@ export default function UploadWorkspace() {
       if (params.get("editDraft") === "1") {
         const draft = await loadAuditDraft();
         if (!cancelled && draft && draft.detectedColumns?.length > 0) {
+          // Google Forms / Zoho Forms are now covered by the Google Sheets / Zoho options
+          const LEGACY_PLATFORM = {
+            kobotoolbox_export: "excel_csv",
+            google_forms: "google_sheets",
+            zoho_forms: "zoho_sheet",
+          };
           const restoredPlatform =
-            draft.sourcePlatform === "kobotoolbox_export"
-              ? "excel_csv"
-              : draft.sourcePlatform || "excel_csv";
+            LEGACY_PLATFORM[draft.sourcePlatform] || draft.sourcePlatform || "excel_csv";
           setSourcePlatform(restoredPlatform);
           setSourceCategory(categoryFromPlatform(restoredPlatform));
           setProjectName(draft.projectName || "");
           setCheckPurpose(draft.checkPurpose || "field_survey");
           setScoringMode(draft.scoringMode || "weighted");
+          setPassMark(Number(draft.passMark) === 98 ? 98 : 95);
           setEntityScope(draft.entityScope || "field_survey_both");
           setWorksheetNames(draft.worksheetNames || []);
           setSelectedSheet(draft.selectedSheet || "");
@@ -532,11 +445,11 @@ export default function UploadWorkspace() {
             );
           } else if (draft.koboAssetUid) {
             setDraftNotice(
-              "Restored your Kobo settings and column mappings. Re-enter your API Token to pull and re-run."
+              "We kept your KoboToolbox settings and column matches. Paste your API token again to reload the data."
             );
           } else if (draft.liveUrl) {
             setDraftNotice(
-              "Restored your live sheet/form link and column mappings."
+              "We kept your link and column matches from last time."
             );
           }
         }
@@ -561,14 +474,8 @@ export default function UploadWorkspace() {
     setDraftNotice("");
   }
 
-  function handleSelectCategory(catTile) {
-    setSourceCategory(catTile.id);
-    setSourcePlatform(catTile.defaultPlatform);
-    setCurrentStep(1);
-    resetDetectedState();
-  }
-
-  function handleSelectPlatformPill(nextPlatform) {
+  function handleSelectSource(nextPlatform) {
+    setSourceCategory(categoryFromPlatform(nextPlatform));
     setSourcePlatform(nextPlatform);
     setCurrentStep(1);
     resetDetectedState();
@@ -736,7 +643,7 @@ export default function UploadWorkspace() {
   async function handleLoadKoboAssets() {
     setErrorMessage("");
     if (!koboApiToken.trim()) {
-      setErrorMessage("Enter your KoboToolbox API Token before loading forms.");
+      setErrorMessage("Paste your KoboToolbox API token first, then load your forms.");
       return;
     }
 
@@ -758,7 +665,7 @@ export default function UploadWorkspace() {
       const list = data.assets || [];
       setKoboAssets(list);
       if (list.length === 0) {
-        setErrorMessage("No survey forms were found for this KoboToolbox account.");
+        setErrorMessage("We didn't find any forms in this KoboToolbox account. Check that the token belongs to the right account.");
         return;
       }
       if (!koboAssetUid && list[0]?.uid) {
@@ -768,7 +675,7 @@ export default function UploadWorkspace() {
         }
       }
     } catch {
-      setErrorMessage("Network error while loading KoboToolbox forms.");
+      setErrorMessage("We couldn't reach KoboToolbox. Check your internet connection and try again.");
     } finally {
       setIsLoadingKoboAssets(false);
     }
@@ -779,7 +686,7 @@ export default function UploadWorkspace() {
     setKoboPreviewInfo("");
 
     if (!koboAssetUid.trim() || !koboApiToken.trim()) {
-      setErrorMessage("Enter both Kobo API Token and Form Asset UID first.");
+      setErrorMessage("Paste your API token and choose a form first.");
       return;
     }
 
@@ -808,7 +715,7 @@ export default function UploadWorkspace() {
         `Connected: ${data.rowCount} submissions and ${data.headers.length} columns detected.`
       );
     } catch {
-      setErrorMessage("Network error while contacting KoboToolbox API.");
+      setErrorMessage("We couldn't reach KoboToolbox. Check your internet connection and try again.");
     } finally {
       setIsFetchingKobo(false);
     }
@@ -819,7 +726,7 @@ export default function UploadWorkspace() {
     setLivePreviewInfo("");
 
     if (!liveUrl.trim()) {
-      setErrorMessage("Paste a live link URL before connecting.");
+      setErrorMessage("Paste the link to your sheet or form first.");
       return;
     }
 
@@ -839,7 +746,7 @@ export default function UploadWorkspace() {
       if (!res.ok) {
         setDetectedColumns([]);
         setErrorMessage(
-          data.error || "Could not inspect the provided live link."
+          data.error || "We couldn't open that link. Make sure it's shared so anyone with the link can view it."
         );
         return;
       }
@@ -858,7 +765,7 @@ export default function UploadWorkspace() {
       );
     } catch {
       setDetectedColumns([]);
-      setErrorMessage("Network error while fetching the live link.");
+      setErrorMessage("We couldn't open that link. Check your internet connection and try again.");
     } finally {
       setIsFetchingLiveLink(false);
     }
@@ -900,7 +807,7 @@ export default function UploadWorkspace() {
         setAthenaTable(tbls[0].name);
       }
     } catch {
-      setErrorMessage("Network error while loading Athena tables.");
+      setErrorMessage("We couldn't load the tables. Check your connection and try again.");
     } finally {
       setIsLoadingAthenaTables(false);
     }
@@ -911,11 +818,11 @@ export default function UploadWorkspace() {
     setAthenaPreviewInfo("");
 
     if (!resolvedAthenaRegion) {
-      setErrorMessage("Select or enter an AWS region first.");
+      setErrorMessage("Choose your AWS region first.");
       return;
     }
     if (!athenaAccessKeyId.trim() || !athenaSecretAccessKey.trim()) {
-      setErrorMessage("Enter your AWS Access Key ID and Secret Access Key.");
+      setErrorMessage("Enter your AWS access key and secret key.");
       return;
     }
 
@@ -938,20 +845,20 @@ export default function UploadWorkspace() {
       const data = await res.json();
       if (!res.ok) {
         setErrorMessage(
-          data.error || "Could not connect to AWS Athena. Verify your credentials."
+          data.error || "We couldn't connect to Athena. Double-check your keys and region."
         );
         return;
       }
       const dbs = data.databases || [];
       setAthenaDatabases(dbs);
       if (dbs.length === 0) {
-        setErrorMessage("Connected to AWS Athena, but 0 databases were found in AwsDataCatalog.");
+        setErrorMessage("Connected to Athena, but this account has no databases we can read.");
         return;
       }
       setAthenaDatabase(dbs[0]);
       await loadAthenaTablesForDb(dbs[0], creds);
     } catch {
-      setErrorMessage("Network error while connecting to AWS Athena.");
+      setErrorMessage("We couldn't reach Athena. Check your internet connection and try again.");
     } finally {
       setIsLoadingAthenaDbs(false);
     }
@@ -963,12 +870,12 @@ export default function UploadWorkspace() {
 
     if (!athenaOutputLocation.trim().startsWith("s3://")) {
       setErrorMessage(
-        "Enter your S3 Query Results Bucket path starting with s3:// before running a query."
+        "Enter the S3 folder where Athena saves results (it starts with s3://)."
       );
       return;
     }
     if (!athenaDatabase || !athenaTable) {
-      setErrorMessage("Select an Athena database and table first.");
+      setErrorMessage("Choose a database and table first.");
       return;
     }
 
@@ -989,7 +896,7 @@ export default function UploadWorkspace() {
       const data = await res.json();
       if (!res.ok) {
         setErrorMessage(
-          data.error || "Could not preview Athena table columns."
+          data.error || "We couldn't read that table's columns."
         );
         return;
       }
@@ -1001,7 +908,7 @@ export default function UploadWorkspace() {
         `Previewed ${athenaDatabase}.${athenaTable}: ${data.headers.length} columns and ${data.rowCount} sample rows ready.`
       );
     } catch {
-      setErrorMessage("Network error while previewing Athena table.");
+      setErrorMessage("We couldn't reach Athena. Check your internet connection and try again.");
     } finally {
       setIsPreviewingAthena(false);
     }
@@ -1014,13 +921,13 @@ export default function UploadWorkspace() {
     if (isKoboLive) {
       if (!koboAssetUid.trim() || !koboApiToken.trim()) {
         setErrorMessage(
-          "Enter your Kobo API Token and Form Asset UID before running DQA."
+          "Paste your KoboToolbox API token and choose a form before running the check."
         );
         return;
       }
     } else if (isLiveLink) {
       if (!liveUrl.trim()) {
-        setErrorMessage("Paste a live link URL before running DQA.");
+        setErrorMessage("Paste the link to your sheet or form before running the check.");
         return;
       }
     } else if (isAthenaLive) {
@@ -1033,17 +940,17 @@ export default function UploadWorkspace() {
         !athenaTable
       ) {
         setErrorMessage(
-          "Connect to AWS Athena and select a database, table, and S3 output bucket before running DQA."
+          "Connect to Athena and choose a database, table and results folder before running the check."
         );
         return;
       }
     } else if (!selectedFile) {
-      setErrorMessage("Upload a .csv or .xlsx file before running DQA.");
+      setErrorMessage("Upload a CSV or Excel file before running the check.");
       return;
     }
 
     if (!columnMapping.unique_key_column) {
-      setErrorMessage("Select a Unique ID Column before running DQA.");
+      setErrorMessage("Choose the column that gives each response its own ID (for example, submission ID).");
       return;
     }
 
@@ -1081,6 +988,7 @@ export default function UploadWorkspace() {
         projectName,
         checkPurpose,
         scoringMode,
+        passMark,
         entityScope,
         worksheetNames,
         selectedSheet: activeSheetToSave,
@@ -1102,6 +1010,7 @@ export default function UploadWorkspace() {
       formData.append("projectName", projectName);
       formData.append("checkPurpose", checkPurpose);
       formData.append("scoringMode", scoringMode);
+      formData.append("passMark", String(passMark));
       formData.append("entityScope", entityScope);
       formData.append("uniqueKey", columnMapping.unique_key_column);
       formData.append("columnMapping", JSON.stringify(effectiveMapping));
@@ -1145,7 +1054,7 @@ export default function UploadWorkspace() {
       if (!response.ok) {
         setErrorMessage(
           payload.error ||
-            "Could not run DQA check on this dataset. Verify your inputs and try again."
+            "We couldn't check this data. Review your settings and try again."
         );
         return;
       }
@@ -1153,7 +1062,7 @@ export default function UploadWorkspace() {
       router.push(`/dqa-score?runId=${encodeURIComponent(payload.activeRun.id)}`);
     } catch {
       setErrorMessage(
-        "Network error while contacting the server. Confirm localhost is running and try again."
+        "We couldn't reach DataCert. Check your internet connection and try again."
       );
     } finally {
       setIsSubmitting(false);
@@ -1164,13 +1073,13 @@ export default function UploadWorkspace() {
     setErrorMessage("");
     if (!hasDetectedHeaders) {
       if (isKoboLive) {
-        setErrorMessage("Connect to KoboToolbox and detect columns before continuing.");
+        setErrorMessage("Connect to KoboToolbox first so we can read your columns.");
       } else if (isLiveLink) {
-        setErrorMessage("Connect your live URL and detect columns before continuing.");
+        setErrorMessage("Connect your link first so we can read your columns.");
       } else if (isAthenaLive) {
-        setErrorMessage("Connect to AWS Athena and preview a table before continuing.");
+        setErrorMessage("Connect to Athena and choose a table first so we can read your columns.");
       } else {
-        setErrorMessage("Upload a valid .csv or .xlsx file first to detect column headers.");
+        setErrorMessage("Upload a CSV or Excel file first so we can read your columns.");
       }
       return;
     }
@@ -1180,7 +1089,7 @@ export default function UploadWorkspace() {
   function handleAdvanceToStep3() {
     setErrorMessage("");
     if (!columnMapping.unique_key_column) {
-      setErrorMessage("Select a Unique ID Column before continuing to Run DQA.");
+      setErrorMessage("Choose the column that gives each response its own ID before you continue.");
       return;
     }
     setCurrentStep(3);
@@ -1221,10 +1130,10 @@ export default function UploadWorkspace() {
       <div className="upload-studio-wrap">
         <div className="page-intro">
           <div>
-            <h1 className="page-heading">Upload &amp; Configure Audit</h1>
+            <h1 className="page-heading">Check your survey data</h1>
             <p className="page-tagline">
-              Connect a live survey form, online sheet, data warehouse, or upload
-              a CSV/Excel file to run your 6-dimension DQA audit.
+              Bring in your data, tell us which columns are which, and get a
+              quality score in minutes.
             </p>
           </div>
         </div>
@@ -1242,9 +1151,9 @@ export default function UploadWorkspace() {
           {/* 3-Step Horizontal Progress Stepper */}
           <nav className="upload-stepper-3" aria-label="Upload workflow steps">
             {[
-              { step: 1, label: "Source & File", enabled: true },
-              { step: 2, label: "Map Columns", enabled: canOpenStep2 },
-              { step: 3, label: "Run DQA", enabled: canOpenStep3 },
+              { step: 1, label: "Choose data", enabled: true },
+              { step: 2, label: "Match columns", enabled: canOpenStep2 },
+              { step: 3, label: "Review & run", enabled: canOpenStep3 },
             ].map((item) => {
               const isActive = currentStep === item.step;
               const isDone = currentStep > item.step && item.enabled;
@@ -1265,9 +1174,7 @@ export default function UploadWorkspace() {
                   <span className="upload-step-num" aria-hidden="true">
                     {isDone ? "✓" : item.step}
                   </span>
-                  <span>
-                    {item.step}. {item.label}
-                  </span>
+                  <span>{item.label}</span>
                 </button>
               );
             })}
@@ -1277,91 +1184,36 @@ export default function UploadWorkspace() {
             {/* STEP 1: 4-Category Source Selector */}
             {currentStep === 1 && (
               <div className="step-section">
-                <div className="field-group">
-                  <span className="field-label">Choose Source Category</span>
-                  <div
-                    className="source-tiles-grid source-tiles-grid-4"
-                    role="radiogroup"
-                    aria-label="Data source category"
-                  >
-                    {CATEGORY_TILES.map((tile) => {
-                      const isSelected = sourceCategory === tile.id;
-                      return (
-                        <button
-                          key={tile.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={isSelected}
-                          className={`source-tile ${
-                            isSelected ? "source-tile-active" : ""
-                          }`}
-                          onClick={() => handleSelectCategory(tile)}
-                        >
-                          <div className="source-tile-top">
-                            <span className="source-tile-icon">
-                              <CategoryTileIcon kind={tile.icon} />
-                            </span>
-                            {isSelected && (
-                              <span className="source-tile-check" aria-hidden="true">
-                                ✓
-                              </span>
-                            )}
-                          </div>
-                          <span className="source-tile-title">{tile.label}</span>
-                          <span className="source-tile-sub">{tile.subtitle}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                <div className="field-group ds-field">
+                  <span className="field-label" id="data-source-label">
+                    Data source
+                  </span>
+                  <DataSourceSelect
+                    id="data-source-select"
+                    labelId="data-source-label"
+                    value={sourcePlatform}
+                    onChange={handleSelectSource}
+                  />
                 </div>
 
                 {/* CATEGORY 1: FORMS */}
                 {sourceCategory === "forms" && (
                   <div className="athena-panel">
-                    <div className="submode-row" style={{ padding: "8px 12px", backgroundColor: "#ffffff" }}>
-                      <span className="field-label">Form Platform:</span>
-                      <div className="submode-pills">
-                        {FORMS_PLATFORMS.map((plat) => (
-                          <button
-                            key={plat.value}
-                            type="button"
-                            className={`submode-pill ${
-                              sourcePlatform === plat.value ? "submode-pill-active" : ""
-                            }`}
-                            onClick={() => handleSelectPlatformPill(plat.value)}
-                          >
-                            {plat.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
                     {sourcePlatform === "kobotoolbox_api" && (
                       <>
-                        <div className="athena-grid">
-                          <div className="field-group">
-                            <label htmlFor="kobo-server-url" className="field-label">
-                              Kobo Server URL
-                            </label>
-                            <input
-                              type="url"
-                              id="kobo-server-url"
-                              name="kobo_server_url"
-                              className="saas-input"
-                              autoComplete="off"
-                              value={koboServerUrl}
-                              onChange={(e) => setKoboServerUrl(e.target.value)}
-                            />
-                          </div>
-
+                        <div className="field-stack-single">
                           <MaskedTokenInput
                             id="kobo-api-token"
                             name="kobo_api_token"
-                            label="Kobo API Token"
+                            label="KoboToolbox API token"
                             placeholder="Paste your Kobo API token"
                             value={koboApiToken}
                             onChange={(e) => setKoboApiToken(e.target.value)}
                           />
+                          <p className="field-hint">
+                            In KoboToolbox, open <strong>Account Settings → Security</strong> and
+                            copy your API key.
+                          </p>
                         </div>
 
                         <div className="athena-actions-row">
@@ -1371,15 +1223,15 @@ export default function UploadWorkspace() {
                             onClick={handleLoadKoboAssets}
                             disabled={isLoadingKoboAssets}
                           >
-                            {isLoadingKoboAssets ? "Loading Forms..." : "Load My Forms"}
+                            {isLoadingKoboAssets ? "Loading your forms…" : "Load my forms"}
                           </button>
                         </div>
 
-                        <div className="athena-grid">
-                          {koboAssets.length > 0 && (
+                        {koboAssets.length > 0 && (
+                          <div className="field-stack-single">
                             <div className="field-group">
                               <label htmlFor="kobo-form-select" className="field-label">
-                                Select Survey Form ({koboAssets.length} found)
+                                Choose your form ({koboAssets.length} found)
                               </label>
                               <select
                                 id="kobo-form-select"
@@ -1402,24 +1254,44 @@ export default function UploadWorkspace() {
                                 ))}
                               </select>
                             </div>
-                          )}
-
-                          <div className="field-group">
-                            <label htmlFor="kobo-asset-uid" className="field-label">
-                              Form Asset UID
-                            </label>
-                            <input
-                              type="text"
-                              id="kobo-asset-uid"
-                              name="kobo_asset_uid"
-                              className="saas-input"
-                              placeholder="e.g. aK7xP2..."
-                              autoComplete="off"
-                              value={koboAssetUid}
-                              onChange={(e) => setKoboAssetUid(e.target.value)}
-                            />
                           </div>
-                        </div>
+                        )}
+
+                        <details className="advanced-options">
+                          <summary>Advanced: a different server, or enter a form ID yourself</summary>
+                          <div className="athena-grid">
+                            <div className="field-group">
+                              <label htmlFor="kobo-server-url" className="field-label">
+                                KoboToolbox server
+                              </label>
+                              <input
+                                type="url"
+                                id="kobo-server-url"
+                                name="kobo_server_url"
+                                className="saas-input"
+                                autoComplete="off"
+                                value={koboServerUrl}
+                                onChange={(e) => setKoboServerUrl(e.target.value)}
+                              />
+                            </div>
+
+                            <div className="field-group">
+                              <label htmlFor="kobo-asset-uid" className="field-label">
+                                Form ID (from the form's URL)
+                              </label>
+                              <input
+                                type="text"
+                                id="kobo-asset-uid"
+                                name="kobo_asset_uid"
+                                className="saas-input"
+                                placeholder="e.g. aK7xP2..."
+                                autoComplete="off"
+                                value={koboAssetUid}
+                                onChange={(e) => setKoboAssetUid(e.target.value)}
+                              />
+                            </div>
+                          </div>
+                        </details>
 
                         <div className="athena-preview-bar">
                           <button
@@ -1432,10 +1304,10 @@ export default function UploadWorkspace() {
                             {isFetchingKobo ? (
                               <>
                                 <span className="spinner" aria-hidden="true" />
-                                <span>Connecting...</span>
+                                <span>Connecting…</span>
                               </>
                             ) : (
-                              "Connect & Detect Columns"
+                              "Use this form"
                             )}
                           </button>
                           {koboPreviewInfo && (
@@ -1445,165 +1317,18 @@ export default function UploadWorkspace() {
                       </>
                     )}
 
-                    {sourcePlatform === "google_forms" && (
-                      <>
-                        <div className="athena-grid">
-                          <div className="field-group">
-                            <label htmlFor="google-forms-url" className="field-label">
-                              Linked Response Sheet URL
-                            </label>
-                            <input
-                              type="url"
-                              id="google-forms-url"
-                              name="google_forms_sheet_url"
-                              className="saas-input"
-                              placeholder="https://docs.google.com/spreadsheets/d/..."
-                              autoComplete="off"
-                              value={liveUrl}
-                              onChange={(e) => setLiveUrl(e.target.value)}
-                            />
-                            <span className="auth-hint">
-                              Paste the linked Google Sheet response link
-                            </span>
-                          </div>
-
-                          <MaskedTokenInput
-                            id="google-forms-token"
-                            name="google_forms_token"
-                            label="OAuth / Access Token (Optional)"
-                            placeholder="Only needed for private sheets"
-                            value={liveToken}
-                            onChange={(e) => setLiveToken(e.target.value)}
-                          />
-                        </div>
-
-                        <div className="athena-preview-bar">
-                          <button
-                            type="button"
-                            className="btn-primary-cta"
-                            style={{ width: "auto", minWidth: "230px" }}
-                            onClick={() => handleFetchLiveLinkPreview("")}
-                            disabled={isFetchingLiveLink}
-                          >
-                            {isFetchingLiveLink ? (
-                              <>
-                                <span className="spinner" aria-hidden="true" />
-                                <span>Connecting...</span>
-                              </>
-                            ) : (
-                              "Connect & Detect Columns"
-                            )}
-                          </button>
-                          {livePreviewInfo && (
-                            <span className="detected-pill">{livePreviewInfo}</span>
-                          )}
-                        </div>
-
-                        {liveSheets.length > 1 && (
-                          <div className="field-group">
-                            <label htmlFor="google-forms-tab" className="field-label">
-                              Worksheet Tab ({liveSheets.length} found)
-                            </label>
-                            <select
-                              id="google-forms-tab"
-                              className="saas-select"
-                              value={liveSelectedSheet}
-                              disabled={isFetchingLiveLink}
-                              onChange={(e) => handleFetchLiveLinkPreview(e.target.value)}
-                            >
-                              {liveSheets.map((s) => (
-                                <option key={s} value={s}>
-                                  {s}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                        )}
-                      </>
-                    )}
-
-                    {sourcePlatform === "zoho_forms" && (
-                      <>
-                        <div className="athena-grid">
-                          <div className="field-group">
-                            <label htmlFor="zoho-forms-url" className="field-label">
-                              Zoho Form API / Live Export URL
-                            </label>
-                            <input
-                              type="url"
-                              id="zoho-forms-url"
-                              name="zoho_forms_url"
-                              className="saas-input"
-                              placeholder="https://forms.zoho.com/..."
-                              autoComplete="off"
-                              value={liveUrl}
-                              onChange={(e) => setLiveUrl(e.target.value)}
-                            />
-                          </div>
-
-                          <MaskedTokenInput
-                            id="zoho-forms-token"
-                            name="zoho_forms_token"
-                            label="API / OAuth Token (Optional)"
-                            placeholder="Optional Zoho access token"
-                            value={liveToken}
-                            onChange={(e) => setLiveToken(e.target.value)}
-                          />
-                        </div>
-
-                        <div className="athena-preview-bar">
-                          <button
-                            type="button"
-                            className="btn-primary-cta"
-                            style={{ width: "auto", minWidth: "230px" }}
-                            onClick={() => handleFetchLiveLinkPreview("")}
-                            disabled={isFetchingLiveLink}
-                          >
-                            {isFetchingLiveLink ? (
-                              <>
-                                <span className="spinner" aria-hidden="true" />
-                                <span>Connecting...</span>
-                              </>
-                            ) : (
-                              "Connect & Detect Columns"
-                            )}
-                          </button>
-                          {livePreviewInfo && (
-                            <span className="detected-pill">{livePreviewInfo}</span>
-                          )}
-                        </div>
-                      </>
-                    )}
                   </div>
                 )}
 
                 {/* CATEGORY 2: ONLINE SHEETS */}
                 {sourceCategory === "online_sheets" && (
                   <div className="athena-panel">
-                    <div className="submode-row" style={{ padding: "8px 12px", backgroundColor: "#ffffff" }}>
-                      <span className="field-label">Sheet Platform:</span>
-                      <div className="submode-pills">
-                        {SHEETS_PLATFORMS.map((plat) => (
-                          <button
-                            key={plat.value}
-                            type="button"
-                            className={`submode-pill ${
-                              sourcePlatform === plat.value ? "submode-pill-active" : ""
-                            }`}
-                            onClick={() => handleSelectPlatformPill(plat.value)}
-                          >
-                            {plat.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
                     <div className="athena-grid">
                       <div className="field-group">
                         <label htmlFor="online-sheet-url" className="field-label">
                           {sourcePlatform === "google_sheets"
-                            ? "Live Google Sheet URL"
-                            : "Live Zoho Sheet URL"}
+                            ? "Google Sheet link"
+                            : "Zoho Sheet or Zoho Forms link"}
                         </label>
                         <input
                           type="url"
@@ -1613,7 +1338,7 @@ export default function UploadWorkspace() {
                           placeholder={
                             sourcePlatform === "google_sheets"
                               ? "https://docs.google.com/spreadsheets/d/..."
-                              : "https://sheet.zoho.com/..."
+                              : "https://sheet.zoho.com/... or https://forms.zoho.com/..."
                           }
                           autoComplete="off"
                           value={liveUrl}
@@ -1624,7 +1349,7 @@ export default function UploadWorkspace() {
                       <MaskedTokenInput
                         id="online-sheet-token"
                         name="online_sheet_token"
-                        label="API / Access Token (Optional)"
+                        label="Access token (only for private sheets)"
                         placeholder="Only needed for private sheets"
                         value={liveToken}
                         onChange={(e) => setLiveToken(e.target.value)}
@@ -1642,10 +1367,10 @@ export default function UploadWorkspace() {
                         {isFetchingLiveLink ? (
                           <>
                             <span className="spinner" aria-hidden="true" />
-                            <span>Connecting...</span>
+                            <span>Connecting…</span>
                           </>
                         ) : (
-                          "Connect & Detect Columns"
+                          "Connect"
                         )}
                       </button>
                       {livePreviewInfo && (
@@ -1656,7 +1381,7 @@ export default function UploadWorkspace() {
                     {liveSheets.length > 0 && (
                       <div className="field-group">
                         <label htmlFor="online-sheet-tab" className="field-label">
-                          Worksheet Tab ({liveSheets.length} found)
+                          Which tab? ({liveSheets.length} found)
                         </label>
                         <select
                           id="online-sheet-tab"
@@ -1679,28 +1404,35 @@ export default function UploadWorkspace() {
                 {/* CATEGORY 3: DATABASE / WAREHOUSE */}
                 {sourceCategory === "warehouse" && (
                   <div className="athena-panel">
-                    <div className="submode-row" style={{ padding: "8px 12px", backgroundColor: "#ffffff" }}>
-                      <span className="field-label">Warehouse Provider:</span>
-                      <div className="submode-pills">
-                        {WAREHOUSE_PROVIDERS.map((prov) => (
-                          <button
-                            key={prov.value}
-                            type="button"
-                            className={`submode-pill ${
-                              sourcePlatform === prov.value ? "submode-pill-active" : ""
-                            }`}
-                            onClick={() => handleSelectPlatformPill(prov.value)}
-                          >
-                            {prov.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
                     <div className="athena-grid">
+
+                      <div className="field-group">
+                        <label htmlFor="athena-access-key" className="field-label">
+                          AWS access key
+                        </label>
+                        <input
+                          type="text"
+                          id="athena-access-key"
+                          name="athena_access_key_id"
+                          className="saas-input"
+                          placeholder="AKIA..."
+                          autoComplete="off"
+                          value={athenaAccessKeyId}
+                          onChange={(e) => setAthenaAccessKeyId(e.target.value)}
+                        />
+                      </div>
+
+                      <MaskedTokenInput
+                        id="athena-secret-key"
+                        name="athena_secret_access_key"
+                        label="AWS secret key"
+                        placeholder="Paste your secret key"
+                        value={athenaSecretAccessKey}
+                        onChange={(e) => setAthenaSecretAccessKey(e.target.value)}
+                      />
                       <div className="field-group">
                         <label htmlFor="athena-region-select" className="field-label">
-                          AWS Region
+                          AWS region
                         </label>
                         <select
                           id="athena-region-select"
@@ -1719,7 +1451,7 @@ export default function UploadWorkspace() {
                       {athenaRegionPreset === "__custom__" && (
                         <div className="field-group">
                           <label htmlFor="athena-custom-region" className="field-label">
-                            Custom AWS Region
+                            Region code
                           </label>
                           <input
                             type="text"
@@ -1733,46 +1465,6 @@ export default function UploadWorkspace() {
                         </div>
                       )}
 
-                      <div className="field-group">
-                        <label htmlFor="athena-output-bucket" className="field-label">
-                          S3 Query Results Bucket
-                        </label>
-                        <input
-                          type="text"
-                          id="athena-output-bucket"
-                          name="athena_output_bucket"
-                          className="saas-input"
-                          placeholder="s3://your-athena-results-bucket/datacert/"
-                          autoComplete="off"
-                          value={athenaOutputLocation}
-                          onChange={(e) => setAthenaOutputLocation(e.target.value)}
-                        />
-                      </div>
-
-                      <div className="field-group">
-                        <label htmlFor="athena-access-key" className="field-label">
-                          AWS Access Key ID
-                        </label>
-                        <input
-                          type="text"
-                          id="athena-access-key"
-                          name="athena_access_key_id"
-                          className="saas-input"
-                          placeholder="AKIA..."
-                          autoComplete="off"
-                          value={athenaAccessKeyId}
-                          onChange={(e) => setAthenaAccessKeyId(e.target.value)}
-                        />
-                      </div>
-
-                      <MaskedTokenInput
-                        id="athena-secret-key"
-                        name="athena_secret_access_key"
-                        label="AWS Secret Access Key"
-                        placeholder="Enter IAM secret access key"
-                        value={athenaSecretAccessKey}
-                        onChange={(e) => setAthenaSecretAccessKey(e.target.value)}
-                      />
                     </div>
 
                     <div className="athena-actions-row">
@@ -1786,17 +1478,16 @@ export default function UploadWorkspace() {
                         {isLoadingAthenaDbs ? (
                           <>
                             <span className="spinner" aria-hidden="true" />
-                            <span>Connecting to AWS...</span>
+                            <span>Connecting…</span>
                           </>
                         ) : (
-                          "Connect & Load Databases"
+                          "Connect to Athena"
                         )}
                       </button>
                     </div>
 
                     <p className="athena-security-note">
-                      Credentials are used only for this live session and are
-                      never stored in DataCert.
+                      Your keys are only used for this session. DataCert never saves them.
                     </p>
 
                     {athenaDatabases.length > 0 && (
@@ -1804,7 +1495,7 @@ export default function UploadWorkspace() {
                         <div className="athena-grid">
                           <div className="field-group">
                             <label htmlFor="athena-db-select" className="field-label">
-                              Database ({athenaDatabases.length} available)
+                              Database ({athenaDatabases.length} found)
                             </label>
                             <select
                               id="athena-db-select"
@@ -1829,7 +1520,7 @@ export default function UploadWorkspace() {
                             <label htmlFor="athena-table-select" className="field-label">
                               Table{" "}
                               {isLoadingAthenaTables
-                                ? "(Loading...)"
+                                ? "(loading…)"
                                 : `(${athenaTables.length} found)`}
                             </label>
                             <select
@@ -1843,25 +1534,46 @@ export default function UploadWorkspace() {
                               }}
                             >
                               {athenaTables.length === 0 ? (
-                                <option value="">No tables in database</option>
+                                <option value="">This database has no tables</option>
                               ) : (
                                 athenaTables.map((tbl) => (
                                   <option key={tbl.name} value={tbl.name}>
                                     {tbl.name}
                                     {tbl.columns?.length
-                                      ? ` (${tbl.columns.length} cols)`
+                                      ? ` (${tbl.columns.length} columns)`
                                       : ""}
                                   </option>
                                 ))
                               )}
                             </select>
                           </div>
+
+                          <div className="field-group">
+                            <label htmlFor="athena-output-bucket" className="field-label">
+                              S3 results folder
+                            </label>
+                            <input
+                              type="text"
+                              id="athena-output-bucket"
+                              name="athena_output_bucket"
+                              className="saas-input"
+                              placeholder="s3://your-athena-results-bucket/datacert/"
+                              autoComplete="off"
+                              value={athenaOutputLocation}
+                              onChange={(e) => setAthenaOutputLocation(e.target.value)}
+                            />
+                          </div>
                         </div>
+                        <p className="field-hint">
+                          Athena saves query results to an S3 folder. Use the same one
+                          your team uses in the AWS console (it starts with s3://).
+                        </p>
 
                         <div className="athena-preview-bar">
                           <button
                             type="button"
-                            className="secondary-btn"
+                            className="btn-primary-cta"
+                            style={{ width: "auto", minWidth: "200px" }}
                             onClick={handlePreviewAthenaTable}
                             disabled={
                               isPreviewingAthena ||
@@ -1871,8 +1583,8 @@ export default function UploadWorkspace() {
                             }
                           >
                             {isPreviewingAthena
-                              ? "Querying Sample Rows..."
-                              : "Preview & Detect Columns"}
+                              ? "Reading table…"
+                              : "Use this table"}
                           </button>
                           {athenaPreviewInfo && (
                             <span className="detected-pill">{athenaPreviewInfo}</span>
@@ -1937,29 +1649,29 @@ export default function UploadWorkspace() {
 
                       {isInspectingFile ? (
                         <span className="dropzone-title">
-                          Reading worksheets and row 1 headers...
+                          Reading your file…
                         </span>
                       ) : selectedFile ? (
                         <>
                           <span className="dropzone-title">{selectedFile.name}</span>
                           <span className="dropzone-meta">
                             {(selectedFile.size / 1024).toFixed(1)} KB
-                            {selectedSheet ? ` | Sheet: ${selectedSheet}` : ""}
+                            {selectedSheet ? ` · Tab: ${selectedSheet}` : ""}
                             {hasDetectedHeaders
-                              ? ` | ${detectedColumns.length} columns detected`
-                              : ""}{" "}
-                            | <span className="dropzone-browse">Replace file</span>
+                              ? ` · ${detectedColumns.length} columns found`
+                              : ""}
+                            {" · "}
+                            <span className="dropzone-browse">Choose a different file</span>
                           </span>
                         </>
                       ) : (
                         <>
                           <span className="dropzone-title">
-                            Drop your .csv or .xlsx file here, or{" "}
-                            <span className="dropzone-browse">browse</span>
+                            Drag your file here, or{" "}
+                            <span className="dropzone-browse">choose a file</span>
                           </span>
                           <span className="dropzone-meta">
-                            CSV parses directly; multi-sheet Excel workbooks let
-                            you choose a worksheet
+                            If your Excel file has several tabs, you'll pick one next
                           </span>
                         </>
                       )}
@@ -1969,8 +1681,8 @@ export default function UploadWorkspace() {
                         onClick={(e) => e.stopPropagation()}
                       >
                         <div className="dropzone-badges">
-                          <span className="dropzone-spec-pill">.CSV / .XLSX</span>
-                          <span className="dropzone-spec-pill">Max 10 MB</span>
+                          <span className="dropzone-spec-pill">CSV or Excel</span>
+                          <span className="dropzone-spec-pill">Up to 10 MB</span>
                         </div>
                         <a
                           href="/sample-maize-survey.csv"
@@ -1992,7 +1704,7 @@ export default function UploadWorkspace() {
                               strokeLinejoin="round"
                             />
                           </svg>
-                          <span>Download Sample CSV</span>
+                          <span>Try with sample data</span>
                         </a>
                       </div>
                     </div>
@@ -2000,7 +1712,7 @@ export default function UploadWorkspace() {
                     {worksheetNames.length > 0 && (
                       <div className="field-group">
                         <label htmlFor="worksheet-select" className="field-label">
-                          Select Worksheet ({worksheetNames.length} found)
+                          Which tab? ({worksheetNames.length} found)
                         </label>
                         <select
                           id="worksheet-select"
@@ -2029,8 +1741,8 @@ export default function UploadWorkspace() {
                     onClick={handleAdvanceToStep2}
                   >
                     {isInspectingFile
-                      ? "Reading Workbook..."
-                      : "Continue to Mapping ->"}
+                      ? "Reading your file…"
+                      : "Continue →"}
                   </button>
                 </div>
               </div>
@@ -2045,14 +1757,14 @@ export default function UploadWorkspace() {
                     <p className="dropzone-meta" style={{ margin: 0 }}>
                       {SOURCE_LABELS[sourcePlatform] || sourcePlatform}
                       {isAthenaLive && resolvedAthenaRegion
-                        ? ` | Region: ${resolvedAthenaRegion}`
+                        ? ` · Region: ${resolvedAthenaRegion}`
                         : ""}
                       {(isLiveLink ? liveSelectedSheet : selectedSheet)
-                        ? ` | Sheet: ${
+                        ? ` · Sheet: ${
                             isLiveLink ? liveSelectedSheet : selectedSheet
                           }`
                         : ""}
-                      {` | ${detectedColumns.length} columns detected`}
+                      {` · ${detectedColumns.length} columns found`}
                     </p>
                   </div>
                   <button
@@ -2060,20 +1772,20 @@ export default function UploadWorkspace() {
                     className="secondary-btn"
                     onClick={() => setCurrentStep(1)}
                   >
-                    Change Source
+                    Change data
                   </button>
                 </div>
 
                 <div className="controls-grid">
                   <div className="field-group">
                     <label htmlFor="project-name-input" className="field-label">
-                      Project / Survey Wave Name
+                      Name this check
                     </label>
                     <input
                       type="text"
                       id="project-name-input"
                       className="saas-input"
-                      placeholder="e.g. Kano Wet Season Maize Survey"
+                      placeholder="e.g. Kano maize survey, March 2026"
                       value={projectName}
                       onChange={(e) => setProjectName(e.target.value)}
                     />
@@ -2081,7 +1793,7 @@ export default function UploadWorkspace() {
 
                   <div className="field-group">
                     <label htmlFor="unique-key-select" className="field-label">
-                      Unique ID Column
+                      Response ID column
                     </label>
                     <select
                       id="unique-key-select"
@@ -2095,7 +1807,7 @@ export default function UploadWorkspace() {
                         if (errorMessage) setErrorMessage("");
                       }}
                     >
-                      <option value="">Select Unique ID column</option>
+                      <option value="">Choose the column with a unique ID per response</option>
                       {detectedColumns.map((col) => (
                         <option key={col} value={col}>
                           {col}
@@ -2106,7 +1818,7 @@ export default function UploadWorkspace() {
 
                   <div className="field-group">
                     <label htmlFor="check-purpose-select" className="field-label">
-                      Check Purpose
+                      What is this data for?
                     </label>
                     <select
                       id="check-purpose-select"
@@ -2114,14 +1826,14 @@ export default function UploadWorkspace() {
                       value={checkPurpose}
                       onChange={(e) => setCheckPurpose(e.target.value)}
                     >
-                      <option value="field_survey">Field Survey</option>
-                      <option value="general_dataset">Pre-Analysis</option>
+                      <option value="field_survey">Paying field agents</option>
+                      <option value="general_dataset">Analysis only (no payments)</option>
                     </select>
                   </div>
 
                   <div className="field-group">
                     <label htmlFor="scoring-mode-select" className="field-label">
-                      Readiness Formula
+                      How to score
                     </label>
                     <select
                       id="scoring-mode-select"
@@ -2129,8 +1841,8 @@ export default function UploadWorkspace() {
                       value={scoringMode}
                       onChange={(e) => setScoringMode(e.target.value)}
                     >
-                      <option value="weighted">Option B: Weighted (Recommended)</option>
-                      <option value="equal">Option A: Equal Weight</option>
+                      <option value="weighted">Weighted, recommended (key checks count more)</option>
+                      <option value="equal">Equal (every check counts the same)</option>
                     </select>
                   </div>
                 </div>
@@ -2139,12 +1851,12 @@ export default function UploadWorkspace() {
                   <div className="mapping-top-stack">
                     <div className="field-group">
                       <span className="field-label">
-                        What are you mapping in this dataset?
+                        Who is in this data?
                       </span>
                       <div
                         className="segmented-control-3"
                         role="radiogroup"
-                        aria-label="What are you mapping in this dataset?"
+                        aria-label="Who is in this data?"
                       >
                         {ENTITY_SCOPES.map((opt) => (
                           <button
@@ -2166,7 +1878,7 @@ export default function UploadWorkspace() {
                     {savedMappings.length > 0 && (
                       <div className="field-group">
                         <label htmlFor="saved-template-select" className="field-label">
-                          Apply Saved Template (Optional)
+                          Use saved column matches
                         </label>
                         <select
                           id="saved-template-select"
@@ -2174,7 +1886,7 @@ export default function UploadWorkspace() {
                           value={selectedSavedTemplate}
                           onChange={(e) => applySavedMappingTemplate(e.target.value)}
                         >
-                          <option value="">Auto-detected from headers</option>
+                          <option value="">None (we matched columns automatically)</option>
                           {savedMappings.map((m) => (
                             <option key={m.template_name} value={m.template_name}>
                               {m.template_name}
@@ -2203,7 +1915,7 @@ export default function UploadWorkspace() {
                               }))
                             }
                           >
-                            <option value="__none__">Not in dataset (Skip)</option>
+                            <option value="__none__">Not in my data</option>
                             {detectedColumns.map((col) => (
                               <option key={col} value={col}>
                                 {col}
@@ -2227,7 +1939,7 @@ export default function UploadWorkspace() {
                               }))
                             }
                           >
-                            <option value="__none__">Not in dataset (Skip)</option>
+                            <option value="__none__">Not in my data</option>
                             {detectedColumns.map((col) => (
                               <option key={col} value={col}>
                                 {col}
@@ -2251,7 +1963,7 @@ export default function UploadWorkspace() {
                               }))
                             }
                           >
-                            <option value="__none__">Not in dataset (Skip)</option>
+                            <option value="__none__">Not in my data</option>
                             {detectedColumns.map((col) => (
                               <option key={col} value={col}>
                                 {col}
@@ -2275,7 +1987,7 @@ export default function UploadWorkspace() {
                               }))
                             }
                           >
-                            <option value="__none__">Not in dataset (Skip)</option>
+                            <option value="__none__">Not in my data</option>
                             {detectedColumns.map((col) => (
                               <option key={col} value={col}>
                                 {col}
@@ -2287,7 +1999,7 @@ export default function UploadWorkspace() {
                         <div className="field-group">
                           <div className="field-label-row">
                             <label htmlFor="map-gps-mode" className="field-label">
-                              GPS Coordinates Format
+                              GPS location
                             </label>
                             <button
                               type="button"
@@ -2297,8 +2009,8 @@ export default function UploadWorkspace() {
                               }
                             >
                               {gpsMode === "single"
-                                ? "Use separate Lat/Lon"
-                                : "Use single column"}
+                                ? "Latitude and longitude are separate columns"
+                                : "GPS is in one column"}
                             </button>
                           </div>
 
@@ -2314,7 +2026,7 @@ export default function UploadWorkspace() {
                                 }))
                               }
                             >
-                              <option value="__none__">Not in dataset (Skip)</option>
+                              <option value="__none__">Not in my data</option>
                               {detectedColumns.map((col) => (
                                 <option key={col} value={col}>
                                   {col}
@@ -2334,7 +2046,7 @@ export default function UploadWorkspace() {
                                   }))
                                 }
                               >
-                                <option value="__none__">Lat: Skip</option>
+                                <option value="__none__">No latitude</option>
                                 {detectedColumns.map((col) => (
                                   <option key={col} value={col}>
                                     Lat: {col}
@@ -2352,7 +2064,7 @@ export default function UploadWorkspace() {
                                   }))
                                 }
                               >
-                                <option value="__none__">Lon: Skip</option>
+                                <option value="__none__">No longitude</option>
                                 {detectedColumns.map((col) => (
                                   <option key={col} value={col}>
                                     Lon: {col}
@@ -2369,7 +2081,7 @@ export default function UploadWorkspace() {
                       <>
                         <div className="field-group">
                           <label htmlFor="map-agent-id" className="field-label">
-                            Agent / FBA ID
+                            Agent ID
                           </label>
                           <select
                             id="map-agent-id"
@@ -2382,7 +2094,7 @@ export default function UploadWorkspace() {
                               }))
                             }
                           >
-                            <option value="__none__">Not in dataset (Skip)</option>
+                            <option value="__none__">Not in my data</option>
                             {detectedColumns.map((col) => (
                               <option key={col} value={col}>
                                 {col}
@@ -2406,7 +2118,7 @@ export default function UploadWorkspace() {
                               }))
                             }
                           >
-                            <option value="__none__">Not in dataset (Skip)</option>
+                            <option value="__none__">Not in my data</option>
                             {detectedColumns.map((col) => (
                               <option key={col} value={col}>
                                 {col}
@@ -2430,7 +2142,7 @@ export default function UploadWorkspace() {
                               }))
                             }
                           >
-                            <option value="__none__">Not in dataset (Skip)</option>
+                            <option value="__none__">Not in my data</option>
                             {detectedColumns.map((col) => (
                               <option key={col} value={col}>
                                 {col}
@@ -2443,13 +2155,13 @@ export default function UploadWorkspace() {
 
                     <div className="field-group">
                       <label htmlFor="save-template-name" className="field-label">
-                        Save Mapping As (Optional)
+                        Save these matches for next time (optional)
                       </label>
                       <input
                         type="text"
                         id="save-template-name"
                         className="saas-input"
-                        placeholder="e.g. Kano Maize Wave 2"
+                        placeholder="e.g. Kano maize survey"
                         value={templateName}
                         onChange={(e) => setTemplateName(e.target.value)}
                       />
@@ -2463,7 +2175,7 @@ export default function UploadWorkspace() {
                     className="secondary-btn"
                     onClick={() => setCurrentStep(1)}
                   >
-                    &lt;- Back to Source
+                    ← Back
                   </button>
                   <button
                     type="button"
@@ -2471,7 +2183,7 @@ export default function UploadWorkspace() {
                     style={{ width: "auto", minWidth: "220px" }}
                     onClick={handleAdvanceToStep3}
                   >
-                    Continue to Run DQA -&gt;
+                    Continue →
                   </button>
                 </div>
               </div>
@@ -2481,23 +2193,23 @@ export default function UploadWorkspace() {
             {currentStep === 3 && hasDetectedHeaders && (
               <div className="step-section">
                 <div className="review-summary-card">
-                  <h2 className="card-subheading">Pre-Audit Review</h2>
+                  <h2 className="card-subheading">Check everything looks right</h2>
                   <div className="review-summary-grid">
                     <div className="review-stat-item">
-                      <span className="review-stat-label">Project Wave</span>
+                      <span className="review-stat-label">Name</span>
                       <strong className="review-stat-value">
                         {projectName.trim() || datasetLabel || "Survey Audit"}
                       </strong>
                     </div>
                     <div className="review-stat-item">
-                      <span className="review-stat-label">Data Source</span>
+                      <span className="review-stat-label">Data from</span>
                       <strong className="review-stat-value">
                         {SOURCE_LABELS[sourcePlatform] || sourcePlatform}
                       </strong>
                     </div>
                     <div className="review-stat-item">
                       <span className="review-stat-label">
-                        {isAthenaLive ? "Warehouse Table" : "Dataset / Connection"}
+                        {isAthenaLive ? "Table" : "File or link"}
                       </span>
                       <strong className="review-stat-value">
                         {datasetLabel}
@@ -2510,19 +2222,34 @@ export default function UploadWorkspace() {
                       </strong>
                     </div>
                     <div className="review-stat-item">
-                      <span className="review-stat-label">Check Purpose &amp; Mode</span>
+                      <span className="review-stat-label">Purpose and scoring</span>
                       <strong className="review-stat-value">
                         {checkPurpose === "field_survey"
-                          ? "Field Survey"
-                          : "Pre-Analysis"}{" "}
-                        | {scoringMode === "weighted" ? "Weighted (Option B)" : "Equal Weight"}
+                          ? "Paying field agents"
+                          : "Analysis only"}
+                        {" · "}
+                        {scoringMode === "weighted" ? "Weighted" : "Equal"}
                       </strong>
+                    </div>
+                    <div className="review-stat-item">
+                      <label htmlFor="pass-mark-select" className="review-stat-label">
+                        Pass mark
+                      </label>
+                      <select
+                        id="pass-mark-select"
+                        className="saas-select"
+                        value={passMark}
+                        onChange={(e) => setPassMark(Number(e.target.value))}
+                      >
+                        <option value={95}>95% (standard)</option>
+                        <option value={98}>98% (strict)</option>
+                      </select>
                     </div>
                   </div>
 
                   <div className="review-mapped-list">
                     <span className="review-stat-label">
-                      Mapped Roles ({mappedColumnsSummary.length} fields)
+                      Columns we'll check ({mappedColumnsSummary.length})
                     </span>
                     <div className="review-chip-row">
                       {mappedColumnsSummary.map(([role, col]) => (
@@ -2557,7 +2284,7 @@ export default function UploadWorkspace() {
                     onClick={() => setCurrentStep(2)}
                     disabled={isSubmitting}
                   >
-                    &lt;- Back to Mapping
+                    ← Back
                   </button>
                   <button
                     type="submit"
@@ -2569,10 +2296,10 @@ export default function UploadWorkspace() {
                     {isSubmitting ? (
                       <>
                         <span className="spinner" aria-hidden="true" />
-                        <span>Running 6-Dimension DQA Check...</span>
+                        <span>Checking your data…</span>
                       </>
                     ) : (
-                      "Run DQA Check"
+                      "Check data quality"
                     )}
                   </button>
                 </div>

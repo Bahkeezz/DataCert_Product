@@ -48,14 +48,14 @@ export async function GET(_request, context) {
       return NextResponse.json(
         {
           error:
-            "Table clearance_approvals does not exist yet. Run docs/migration_approvals.sql in your Neon SQL Editor first.",
+            "Payment approvals aren't set up for this workspace yet. Ask your administrator to finish setup.",
         },
         { status: 400 }
       );
     }
     console.error("GET /api/approvals/[token] failed:", error);
     return NextResponse.json(
-      { error: "Could not load approval record from Neon." },
+      { error: "We couldn't load this approval. Try again in a moment." },
       { status: 500 }
     );
   }
@@ -114,7 +114,7 @@ export async function POST(request, context) {
   } catch (error) {
     console.error("POST /api/approvals/[token] failed:", error);
     return NextResponse.json(
-      { error: "Could not save Operations approval in Neon." },
+      { error: "We couldn't save your approval. Try again in a moment." },
       { status: 500 }
     );
   }

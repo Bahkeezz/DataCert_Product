@@ -74,7 +74,7 @@ export default function SignupPage() {
       window.location.assign(nextPath);
     } catch {
       setErrorMessage(
-        "Network error while creating your account. Please try again."
+        "We couldn't reach DataCert. Check your internet connection and try again."
       );
     } finally {
       setIsSubmitting(false);
@@ -88,10 +88,10 @@ export default function SignupPage() {
 
   return (
     <AuthSplitShell
-      kicker="Extension Africa DataCert"
+      kicker="Get started free"
       headingId="signup-heading"
       title="Create your DataCert account"
-      subtitle="Each M&E Officer gets a private workspace for DQA audits, form checks, and agent clearance."
+      subtitle="Set up your private workspace in under a minute."
       footerPrompt="Already have an account?"
       footerLinkText="Sign in"
       footerLinkHref={loginHref}
@@ -128,7 +128,7 @@ export default function SignupPage() {
             id="signup-email"
             type="email"
             className="saas-input"
-            placeholder="name@extensionafrica.org"
+            placeholder="name@yourorganisation.org"
             autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
@@ -165,7 +165,7 @@ export default function SignupPage() {
             disabled={isSubmitting}
           >
             {isSubmitting && <span className="spinner" aria-hidden="true" />}
-            <span>{isSubmitting ? "Creating account..." : "Sign Up"}</span>
+            <span>{isSubmitting ? "Creating your account…" : "Create account"}</span>
           </button>
         </div>
       </form>

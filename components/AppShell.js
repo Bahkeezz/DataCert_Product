@@ -5,12 +5,17 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Navbar from "./Navbar";
 
+// Ordered the way the work actually happens: check the form, collect data,
+// score it, then get agents paid. Each area has its own colour (see --hue-*).
 const WORKSPACE_NAV_ITEMS = [
-  { href: "/form-checker", label: "Form Checker", icon: "clipboard" },
-  { href: "/", label: "Upload Data", icon: "upload" },
-  { href: "/dqa-score", label: "DQA Score", icon: "gauge" },
-  { href: "/clearance", label: "Clearance", icon: "shield" },
-  { href: "/history", label: "History", icon: "clock" },
+  { href: "/form-checker", label: "Check a Form", icon: "clipboard", hue: "form" },
+  { href: "/", label: "Upload Data", icon: "upload", hue: "upload" },
+  { href: "/dqa-score", label: "Quality Score", icon: "gauge", hue: "score" },
+  { href: "/clearance", label: "Approve Payments", icon: "shield", hue: "pay" },
+];
+
+const RECORD_NAV_ITEMS = [
+  { href: "/history", label: "Past Checks", icon: "clock", hue: "history" },
 ];
 
 const PROTECTED_PREFIXES = [
@@ -178,38 +183,41 @@ export default function AppShell({ initialUser = null, children }) {
 
   const initials = getInitials(user?.name);
 
+  function renderNavLink(item) {
+    const isActive =
+      item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        className={`sidebar-link sidebar-hue-${item.hue} ${
+          isActive ? "sidebar-link-active" : ""
+        }`}
+        aria-current={isActive ? "page" : undefined}
+        onClick={() => setDrawerOpen(false)}
+      >
+        <span className="sidebar-icon-chip">
+          <NavIcon name={item.icon} />
+        </span>
+        <span className="sidebar-link-label">{item.label}</span>
+      </Link>
+    );
+  }
+
   const sidebarBody = (
     <div className="sidebar-inner">
       <div className="sidebar-brand">
         <Link href="/" className="brand-link" onClick={() => setDrawerOpen(false)}>
-          <img src="/logo.svg" alt="DataCert" className="brand-logo" />
+          <img src="/logo-light.svg" alt="DataCert" className="brand-logo" />
         </Link>
-        <span className="sidebar-env-tag">M&amp;E DQA Suite</span>
+        <span className="sidebar-env-tag">Data quality workspace</span>
       </div>
 
       <nav className="sidebar-nav" aria-label="Workspace navigation">
-        {WORKSPACE_NAV_ITEMS.map((item) => {
-          const isActive =
-            item.href === "/"
-              ? pathname === "/"
-              : pathname.startsWith(item.href);
-
-          return (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`sidebar-link ${isActive ? "sidebar-link-active" : ""}`}
-              aria-current={isActive ? "page" : undefined}
-              onClick={() => setDrawerOpen(false)}
-            >
-              <NavIcon name={item.icon} />
-              <span>{item.label}</span>
-              {isActive && (
-                <span className="sidebar-active-dot" aria-hidden="true" />
-              )}
-            </Link>
-          );
-        })}
+        <span className="sidebar-section-label">Workflow</span>
+        {WORKSPACE_NAV_ITEMS.map(renderNavLink)}
+        <span className="sidebar-section-label">Records</span>
+        {RECORD_NAV_ITEMS.map(renderNavLink)}
       </nav>
 
       <div className="sidebar-footer">
@@ -245,7 +253,7 @@ export default function AppShell({ initialUser = null, children }) {
             <polyline points="16 17 21 12 16 7" />
             <line x1="21" y1="12" x2="9" y2="12" />
           </svg>
-          <span>{isSigningOut ? "Signing out..." : "Sign Out"}</span>
+          <span>{isSigningOut ? "Signing out…" : "Sign out"}</span>
         </button>
       </div>
     </div>

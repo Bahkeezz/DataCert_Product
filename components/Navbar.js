@@ -27,16 +27,16 @@ export default function Navbar({
                 onClick={onSignOut}
                 disabled={isSigningOut}
               >
-                {isSigningOut ? "Signing out..." : "Sign Out"}
+                {isSigningOut ? "Signing out…" : "Sign out"}
               </button>
             </>
           ) : isLoaded ? (
             <>
               <Link href="/login" className="btn-nav-outline">
-                Sign In
+                Sign in
               </Link>
               <Link href="/signup" className="btn-nav-primary">
-                Get Started
+                Get started free
               </Link>
             </>
           ) : null}

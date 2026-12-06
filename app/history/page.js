@@ -8,12 +8,12 @@ const PAGE_SIZE = 25;
 function GateBadge({ score }) {
   const s = Number(score);
   if (s >= 95) {
-    return <span className="gate-badge gate-green">Green: Cleared</span>;
+    return <span className="gate-badge gate-green">✓ Passed</span>;
   }
   if (s >= 80) {
-    return <span className="gate-badge gate-yellow">Yellow: Review</span>;
+    return <span className="gate-badge gate-yellow">Needs review</span>;
   }
-  return <span className="gate-badge gate-red">Red: Hold</span>;
+  return <span className="gate-badge gate-red">Not ready</span>;
 }
 
 export default function AuditHistoryPage() {
@@ -71,13 +71,13 @@ export default function AuditHistoryPage() {
     <main id="main-content" className="workspace-stack" tabIndex={-1}>
       <div className="page-intro">
         <div>
-          <h1 className="page-heading">Audit Run History</h1>
+          <h1 className="page-heading">Past Checks</h1>
           <p className="page-tagline">
-            Review past DQA readiness runs saved in Neon and open any score breakdown.
+            Every data check you've run. Open one to see its score and issues.
           </p>
         </div>
         <Link href="/" className="secondary-btn">
-          New DQA Audit
+          + New check
         </Link>
       </div>
 
@@ -85,14 +85,14 @@ export default function AuditHistoryPage() {
         <div className="clearance-toolbar">
           <div className="slicer-pills" role="group" aria-label="Filter by mode">
             {[
-              ["all", `All Runs (${runs.length})`],
+              ["all", `All (${runs.length})`],
               [
                 "field_survey",
-                `Field Survey (${runs.filter((r) => r.check_purpose === "field_survey").length})`,
+                `Agent payments (${runs.filter((r) => r.check_purpose === "field_survey").length})`,
               ],
               [
                 "general_dataset",
-                `Pre-Analysis (${runs.filter((r) => r.check_purpose === "general_dataset").length})`,
+                `Analysis only (${runs.filter((r) => r.check_purpose === "general_dataset").length})`,
               ],
             ].map(([val, label]) => (
               <button
@@ -113,7 +113,7 @@ export default function AuditHistoryPage() {
             type="search"
             aria-label="Search past DQA runs"
             className="saas-input clearance-search"
-            placeholder="Search project, source, or key..."
+            placeholder="Search by name or source"
             value={searchQuery}
             onChange={(e) => {
               setSearchQuery(e.target.value);
@@ -123,17 +123,17 @@ export default function AuditHistoryPage() {
         </div>
 
         {isLoading ? (
-          <p className="page-tagline">Loading run history from Neon...</p>
+          <p className="page-tagline">Loading your past checks…</p>
         ) : pagedRuns.length === 0 ? (
           <div className="empty-state-box">
             <p className="page-tagline">
               {runs.length === 0
-                ? "No DQA runs saved yet. Upload a CSV or Excel dataset to run your first check."
-                : "No runs match your current search or mode filter."}
+                ? "You haven't run any checks yet. Upload data to run your first one."
+                : "Nothing matches. Try a different search or filter."}
             </p>
             {runs.length === 0 && (
               <Link href="/" className="btn-primary-cta" style={{ maxWidth: "240px" }}>
-                Go to Upload Data
+                Upload data →
               </Link>
             )}
           </div>
@@ -143,13 +143,13 @@ export default function AuditHistoryPage() {
               <table className="audit-table">
                 <thead>
                   <tr>
-                    <th scope="col">Project Name</th>
+                    <th scope="col">Name</th>
                     <th scope="col">Date</th>
-                    <th scope="col">Mode</th>
+                    <th scope="col">Purpose</th>
                     <th scope="col">Rows</th>
                     <th scope="col">Score</th>
-                    <th scope="col">Gate</th>
-                    <th scope="col">Action</th>
+                    <th scope="col">Result</th>
+                    <th scope="col"><span className="sr-only">Action</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -173,8 +173,8 @@ export default function AuditHistoryPage() {
                       </td>
                       <td className="agent-cell">
                         {run.check_purpose === "field_survey"
-                          ? "Field Survey"
-                          : "Pre-Analysis"}
+                          ? "Agent payments"
+                          : "Analysis only"}
                       </td>
                       <td className="row-num-cell">
                         {run.clean_rows} / {run.total_rows}
@@ -190,7 +190,7 @@ export default function AuditHistoryPage() {
                           href={`/dqa-score?runId=${encodeURIComponent(run.id)}`}
                           className="secondary-btn"
                         >
-                          View Score
+                          Open →
                         </Link>
                       </td>
                     </tr>

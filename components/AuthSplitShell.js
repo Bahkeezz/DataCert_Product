@@ -4,12 +4,12 @@ import { useState } from "react";
 import Link from "next/link";
 
 const PREVIEW_DIMENSIONS = [
-  "Completeness",
-  "Accuracy",
-  "Consistency",
-  "Validity",
-  "Timeliness",
-  "Integrity",
+  "Complete",
+  "Accurate",
+  "Consistent",
+  "Valid",
+  "On time",
+  "Genuine",
 ];
 
 export function PasswordField({
@@ -127,8 +127,7 @@ export default function AuthSplitShell({
             </div>
 
             <p className="auth-security-note">
-              Protected Workspace: isolated per M&amp;E Officer with encrypted
-              HTTP-only sessions.
+              Your checks and approvals are private to your account.
             </p>
           </div>
         </div>
@@ -136,13 +135,13 @@ export default function AuthSplitShell({
 
       <aside
         className="auth-split-right"
-        aria-label="DataCert Automated Quality Assurance Overview"
+        aria-label="What DataCert does"
       >
         <div className="auth-showcase-inner">
           <div className="auth-preview-card">
             <div className="auth-preview-top">
-              <span className="auth-preview-label">DQA Readiness</span>
-              <span className="auth-preview-badge">Green Gate: Cleared</span>
+              <span className="auth-preview-label">Quality score</span>
+              <span className="auth-preview-badge">Passed</span>
             </div>
 
             <div className="auth-preview-metric tabular-nums">97.4%</div>
@@ -158,12 +157,11 @@ export default function AuthSplitShell({
 
           <div className="auth-showcase-copy">
             <h2 className="auth-showcase-title">
-              Verify. Approve. Trusted field data with automated quality
-              assurance.
+              Check the data. Fix the errors. Pay the right agents.
             </h2>
             <p className="auth-showcase-subtext">
-              Standardize M&amp;E dataset validation, route cleared agent rosters
-              to Operations, and lock payroll-ready records for Finance sign-off.
+              DataCert scores every survey row, tells agents what to correct,
+              and moves approved payments from M&amp;E to Operations to Finance.
             </p>
           </div>
         </div>

@@ -1,7 +1,7 @@
 type,name,label,required,constraint,relevant
 start,start,Start Timestamp,yes,,
 end,end,End Timestamp,yes,,
-select_one approved_agents,agent_id,Field Agent ID (FarmEx Phone),yes,,
+select_one approved_agents,agent_id,Field Agent ID (FBA Phone),yes,,
 text,farmer_name,Farmer Full Name,yes,,
 text,farmer_phone,Farmer Mobile Number,yes,"regex(., '^0(70|71|80|81|90|91)[0-9]{8}$')",
 decimal,plot_size_ha,Maize Plot Size (Hectares),yes,". > 0 and . <= 50",

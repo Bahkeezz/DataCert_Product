@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import ExportMenu from "../../components/ExportMenu";
+import RefreshButton from "../../components/RefreshButton";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   buildAgentErrorMessage,
+  DIMENSION_HELP,
   DIMENSION_LABELS,
   downloadCsv,
   groupFlagsByDimension,
@@ -16,7 +19,7 @@ export default function DqaScoreDashboardPage() {
   const [dimensions, setDimensions] = useState([]);
   const [flaggedRows, setFlaggedRows] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [greenThreshold, setGreenThreshold] = useState(95);
+
 
   const [activeSubTab, setActiveSubTab] = useState("overview"); // "overview" | "flagged_agents" | "cleared_agents"
   const [selectedAgentId, setSelectedAgentId] = useState(null);
@@ -60,6 +63,10 @@ export default function DqaScoreDashboardPage() {
       setIsLoading(false);
     }
   }
+
+  // Pass mark is chosen at upload and saved with the check
+  const greenThreshold =
+    Number(activeRun?.column_mapping?.pass_mark) === 98 ? 98 : 95;
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -143,7 +150,7 @@ export default function DqaScoreDashboardPage() {
           ag.clearance_category === "cleared_exception" || resolvedCount > 0;
         return {
           ...ag,
-          status_label: isException ? "Cleared with Exception" : "Cleared",
+          status_label: isException ? "Passed (approved by you)" : "Passed",
         };
       });
   }, [agents, hasMappedAgents, flaggedAgentGroups, flaggedRows, greenThreshold]);
@@ -199,7 +206,7 @@ export default function DqaScoreDashboardPage() {
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMessage(data.error || "Could not complete Manual Clear.");
+        setErrorMessage(data.error || "We couldn't save that approval. Try again.");
         return;
       }
 
@@ -210,11 +217,11 @@ export default function DqaScoreDashboardPage() {
       setClearReason("");
       setFeedbackMsg(
         clearTarget.mode === "agent"
-          ? `Manually cleared all open flags for ${clearTarget.agentId}. Scores recalculated.`
-          : "Row flag manually cleared and scores recalculated."
+          ? `All issues for ${clearTarget.agentId} marked as OK. Scores updated.`
+          : "Row marked as OK. Scores updated."
       );
     } catch {
-      setErrorMessage("Network error while updating Neon clearance.");
+      setErrorMessage("We couldn't reach DataCert. Check your internet connection and try again.");
     } finally {
       setIsBusy(false);
     }
@@ -227,7 +234,7 @@ export default function DqaScoreDashboardPage() {
 
     if (!replaceAgentId || !replaceFile) {
       setErrorMessage(
-        "Select a flagged agent and upload their clean replacement file first."
+        "Choose an agent and upload their corrected file first."
       );
       return;
     }
@@ -243,7 +250,7 @@ export default function DqaScoreDashboardPage() {
       const res = await fetch("/api/clearance", { method: "POST", body: fd });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMessage(data.error || "Replacement verification failed.");
+        setErrorMessage(data.error || "We couldn't accept that file. Check it has the same columns as the original.");
         return;
       }
 
@@ -252,9 +259,9 @@ export default function DqaScoreDashboardPage() {
       setFlaggedRows(data.flaggedRows || []);
       setReplaceFile(null);
       setShowBulkReplace(false);
-      setFeedbackMsg(data.message || "Replacement verified and old rows archived.");
+      setFeedbackMsg(data.message || "Corrected data accepted. The old rows are saved in the archive.");
     } catch {
-      setErrorMessage("Network error during Archive & Replace.");
+      setErrorMessage("We couldn't reach DataCert. Check your internet connection and try again.");
     } finally {
       setIsBusy(false);
     }
@@ -349,7 +356,7 @@ export default function DqaScoreDashboardPage() {
     return (
       <main id="main-content" className="workspace-stack" tabIndex={-1}>
         <section className="saas-card">
-          <p className="page-tagline">Loading DQA Readiness Score from Neon...</p>
+          <p className="page-tagline">Loading your quality score…</p>
         </section>
       </main>
     );
@@ -359,13 +366,13 @@ export default function DqaScoreDashboardPage() {
     return (
       <main id="main-content" className="workspace-stack" tabIndex={-1}>
         <section className="saas-card empty-state-box">
-          <h1 className="page-heading">DQA Readiness Score</h1>
+          <h1 className="page-heading">Quality Score</h1>
           <p className="page-tagline">
-            No dataset runs saved yet. Upload a CSV or Excel dataset on Upload
-            Data to compute your first 6-dimension DQA Readiness Score.
+            You haven't checked any data yet. Upload a file or connect a form
+            and your quality score will appear here.
           </p>
           <Link href="/" className="btn-primary-cta" style={{ maxWidth: "240px" }}>
-            Go to Upload Data
+            Upload data →
           </Link>
         </section>
       </main>
@@ -406,71 +413,65 @@ export default function DqaScoreDashboardPage() {
           {printMode === "individual_agent" && selectedAgentGroup
             ? `Agent Error Report: ${selectedAgentGroup.agent_id}`
             : printMode === "cleared_list"
-              ? "Cleared / Passed Agents Report"
+              ? "Passed Agents Report"
               : activeRun.check_purpose === "field_survey"
-                ? "Field Survey DQA Readiness Report"
-                : "Pre-Analysis DQA Readiness Report"}
+                ? "Data Quality Report: Field Survey"
+                : "Data Quality Report: Analysis"}
         </span>
       </div>
 
       {/* Page Top Header */}
       <div className={`results-topbar ${isTargetedPrint ? "no-print" : ""}`}>
         <div>
-          <h1 className="page-heading">DQA Readiness Score</h1>
+          <h1 className="page-heading">Quality Score</h1>
           <p className="page-tagline">
-            {activeRun.project_name} |{" "}
-            {activeRun.check_purpose === "field_survey"
-              ? "Field Survey"
-              : "Pre-Analysis"}{" "}
-            | {activeRun.total_rows} rows audited
+            {activeRun.project_name} · {activeRun.total_rows} rows
           </p>
         </div>
 
         <div className="action-bar no-print">
-          <select
-            aria-label="Target Green Gate threshold"
-            className="run-switcher-select"
-            value={greenThreshold}
-            onChange={(e) => setGreenThreshold(Number(e.target.value))}
-          >
-            <option value={95}>Gate: 95%+ (PRD)</option>
-            <option value={98}>Gate: 98%+ (Strict)</option>
-          </select>
+          <RefreshButton
+            run={activeRun}
+            onRefreshed={(data) => {
+              setErrorMessage("");
+              setFeedbackMsg(data.message || "Refreshed.");
+              loadRun(activeRun.id);
+            }}
+            onError={(msg) => setErrorMessage(msg)}
+          />
 
           <Link href="/?editDraft=1" className="neutral-btn">
-            Edit Settings &amp; Re-run
+            Change settings
           </Link>
 
-          <button
-            type="button"
-            className="secondary-btn"
-            onClick={() => triggerPrint("full")}
-          >
-            Print / Save Report
-          </button>
-
-          <a
-            href={`/api/dqa-runs/${activeRun.id}/excel`}
-            className="secondary-btn"
-          >
-            Download Excel Math (.xlsx)
-          </a>
+          <ExportMenu
+            items={[
+              {
+                label: "Print or save as PDF",
+                icon: "print",
+                onSelect: () => triggerPrint("full"),
+              },
+              {
+                label: "Download Excel",
+                icon: "excel",
+                href: `/api/dqa-runs/${activeRun.id}/excel`,
+              },
+            ]}
+          />
         </div>
       </div>
 
       {/* Hero Score Card */}
       <section
-        className={`saas-card hero-card ${isTargetedPrint ? "no-print" : ""}`}
+        className={`saas-card hero-card hero-gate-${effectiveGate} ${isTargetedPrint ? "no-print" : ""}`}
       >
         <div className="hero-olive-accent" aria-hidden="true" />
         <div className="hero-grid">
           <div className="hero-score-block">
             <span className="hero-eyebrow">
-              Overall Readiness (
-              {activeRun.scoring_mode === "weighted"
-                ? "Option B Weighted"
-                : "Option A Equal Weight"}
-              )
+              Overall quality score ·{" "}
+              {activeRun.scoring_mode === "weighted" ? "Weighted" : "Equal"}{" "}
+              scoring
             </span>
             <div className="hero-score-line">
               <span className="hero-score-number">
@@ -486,16 +487,16 @@ export default function DqaScoreDashboardPage() {
                 }`}
               >
                 {effectiveGate === "green"
-                  ? "Green Gate: Cleared"
+                  ? "✓ Passed"
                   : effectiveGate === "yellow"
-                    ? "Yellow Gate: Review"
-                    : "Red Gate: Hold"}
+                    ? "Needs review"
+                    : "Not ready: fix errors first"}
               </span>
             </div>
           </div>
 
           <span className="gate-badge gate-muted tabular-nums">
-            Target: {greenThreshold}.0%
+            Pass mark: {greenThreshold}%
           </span>
         </div>
 
@@ -507,10 +508,10 @@ export default function DqaScoreDashboardPage() {
             <strong>{activeRun.flagged_rows_count}</strong> flagged rows
           </span>
           <span className="stat-chip">
-            <strong>{openFlags.length}</strong> open error items
+            <strong>{openFlags.length}</strong> issues to fix
           </span>
           <span className="stat-chip">
-            Key:{" "}
+            ID column:{" "}
             <strong>
               {activeRun.column_mapping?.unique_key_column ||
                 activeRun.unique_key_field}
@@ -529,7 +530,7 @@ export default function DqaScoreDashboardPage() {
           className={`clean-audit-banner ${isTargetedPrint ? "no-print" : ""}`}
           role="status"
         >
-          <span>All Agents Cleared for Payment (0 open flagged rows).</span>
+          <span>🎉 Every agent passed. No issues left to fix.</span>
         </div>
       )}
 
@@ -557,7 +558,7 @@ export default function DqaScoreDashboardPage() {
             }`}
             onClick={() => setActiveSubTab("overview")}
           >
-            Overview &amp; 6 Dimensions
+            Summary
           </button>
 
           <button
@@ -569,7 +570,7 @@ export default function DqaScoreDashboardPage() {
             }`}
             onClick={() => setActiveSubTab("flagged_agents")}
           >
-            <span>Flagged Agents</span>
+            <span>Needs fixing</span>
             <span className="tab-count tabular-nums">
               {flaggedAgentGroups.length}
             </span>
@@ -586,8 +587,8 @@ export default function DqaScoreDashboardPage() {
           >
             <span>
               {hasMappedAgents
-                ? "Cleared / Passed Agents"
-                : "Cleared / Passed Rows"}
+                ? "Passed agents"
+                : "Passed rows"}
             </span>
             <span className="tab-count tabular-nums">
               {hasMappedAgents ? clearedAgentsList.length : activeRun.clean_rows}
@@ -596,8 +597,12 @@ export default function DqaScoreDashboardPage() {
         </div>
 
         {hasMappedAgents && (
-          <Link href={`/clearance?runId=${activeRun.id}`} className="secondary-btn">
-            Open Payment Clearance
+          <Link
+            href={`/clearance?runId=${activeRun.id}`}
+            className="btn-primary-cta"
+            style={{ width: "auto", textDecoration: "none" }}
+          >
+            Approve payments →
           </Link>
         )}
       </nav>
@@ -625,7 +630,7 @@ export default function DqaScoreDashboardPage() {
               return (
                 <div
                   key={dim.dimension_name}
-                  className={`dimension-card ${
+                  className={`dimension-card dimension-${dotClass} ${
                     applicable ? "" : "dimension-card-na"
                   }`}
                 >
@@ -645,12 +650,17 @@ export default function DqaScoreDashboardPage() {
                     <span className="dimension-score">
                       {val !== null ? `${val.toFixed(1)}%` : "N/A"}
                     </span>
+                    {val !== null && (
+                      <span className="dimension-bar" aria-hidden="true">
+                        <span style={{ width: `${Math.max(0, Math.min(100, val))}%` }} />
+                      </span>
+                    )}
                     <span className="dimension-sample">
                       {applicable
                         ? `${dim.passed_count} / ${dim.total_count} passed`
-                        : "Skipped / Rescaled to 100%"}
+                        : "Not checked for this data"}
                     </span>
-                    <span className="dimension-formula">{dim.formula_label}</span>
+                    <span className="dimension-help">{DIMENSION_HELP[dim.dimension_name] || dim.formula_label}</span>
                   </dd>
                 </div>
               );
@@ -668,35 +678,36 @@ export default function DqaScoreDashboardPage() {
               <div className="results-topbar">
                 <div>
                   <h2 className="card-subheading">
-                    Bulk Distribution &amp; Resolution ({flaggedAgentGroups.length}{" "}
-                    flagged {hasMappedAgents ? "agents" : "groups"})
+                    {flaggedAgentGroups.length}{" "}
+                    {hasMappedAgents ? "agents" : "groups"} need fixing
                   </h2>
                   <p className="page-tagline">
-                    Export all open flagged rows grouped by agent or upload clean
-                    replacement records.
+                    Send each agent their list of errors, or upload corrected
+                    data once it comes back from the field.
                   </p>
                 </div>
                 <div className="action-bar">
-                  <button
-                    type="button"
-                    className="secondary-btn"
-                    onClick={handleBulkDownloadAllFlaggedCsv}
-                  >
-                    Bulk Download All Flagged Reports (CSV)
-                  </button>
-                  <a
-                    href={`/api/dqa-runs/${activeRun.id}/excel`}
-                    className="neutral-btn"
-                  >
-                    Download Excel Workbook (.xlsx)
-                  </a>
+                  <ExportMenu
+                    items={[
+                      {
+                        label: "Download all error lists (CSV)",
+                        icon: "csv",
+                        onSelect: handleBulkDownloadAllFlaggedCsv,
+                      },
+                      {
+                        label: "Download Excel",
+                        icon: "excel",
+                        href: `/api/dqa-runs/${activeRun.id}/excel`,
+                      },
+                    ]}
+                  />
                   <button
                     type="button"
                     className="btn-primary-cta"
                     style={{ width: "auto" }}
                     onClick={() => setShowBulkReplace((v) => !v)}
                   >
-                    {showBulkReplace ? "Hide Archive & Replace" : "Bulk Archive & Replace"}
+                    {showBulkReplace ? "Cancel" : "Upload corrected data"}
                   </button>
                 </div>
               </div>
@@ -709,7 +720,7 @@ export default function DqaScoreDashboardPage() {
                   <div className="controls-grid">
                     <div className="field-group">
                       <label htmlFor="bulk-replace-agent" className="field-label">
-                        Agent / Group to Replace
+                        Which agent's data is this?
                       </label>
                       <select
                         id="bulk-replace-agent"
@@ -730,7 +741,7 @@ export default function DqaScoreDashboardPage() {
 
                     <div className="field-group">
                       <span className="field-label">
-                        Clean Replacement File (.csv, .xlsx)
+                        Corrected file (CSV or Excel)
                       </span>
                       <div
                         className={`dropzone dropzone-compact ${
@@ -786,8 +797,8 @@ export default function DqaScoreDashboardPage() {
                     disabled={isBusy}
                   >
                     {isBusy
-                      ? "Verifying Replacement..."
-                      : "Verify & Archive Old Flagged Rows"}
+                      ? "Checking the corrected file…"
+                      : "Check and replace old rows"}
                   </button>
                 </form>
               )}
@@ -815,7 +826,7 @@ export default function DqaScoreDashboardPage() {
                     Flagged Agents Summary ({flaggedAgentGroups.length})
                   </h2>
                   <span className="page-tagline">
-                    Click an agent row to inspect itemized errors by dimension
+                    Click an agent to see exactly what needs fixing
                   </span>
                 </div>
 
@@ -823,10 +834,10 @@ export default function DqaScoreDashboardPage() {
                   <table className="audit-table">
                     <thead>
                       <tr>
-                        <th scope="col">Agent ID / Name</th>
-                        <th scope="col">Total Rows</th>
-                        <th scope="col">Flagged Rows</th>
-                        <th scope="col">Dimensions Failed</th>
+                        <th scope="col">Agent</th>
+                        <th scope="col">Rows</th>
+                        <th scope="col">Rows with issues</th>
+                        <th scope="col">Problem areas</th>
                         <th scope="col">Status</th>
                         <th scope="col" className="no-print">
                           Inspect
@@ -883,7 +894,7 @@ export default function DqaScoreDashboardPage() {
                                 }
                                 onClick={() => setSelectedAgentId(grp.agent_id)}
                               >
-                                {isSelected ? "Viewing Breakdown" : "Open Breakdown"}
+                                {isSelected ? "Viewing" : "View issues"}
                               </button>
                             </td>
                           </tr>
@@ -909,9 +920,11 @@ export default function DqaScoreDashboardPage() {
                           : selectedAgentGroup.agent_id}
                       </h2>
                       <p className="page-tagline tabular-nums">
-                        Project: {activeRun.project_name} |{" "}
-                        {selectedAgentGroup.flagged_rows_count} flagged row(s) across{" "}
-                        {selectedAgentGroup.open_flags.length} open check item(s)
+                        {activeRun.project_name} ·{" "}
+                        {selectedAgentGroup.flagged_rows_count}{" "}
+                        {selectedAgentGroup.flagged_rows_count === 1 ? "row has" : "rows have"}{" "}
+                        {selectedAgentGroup.open_flags.length}{" "}
+                        {selectedAgentGroup.open_flags.length === 1 ? "issue" : "issues"} to fix
                       </p>
                     </div>
 
@@ -928,20 +941,12 @@ export default function DqaScoreDashboardPage() {
                           setClearReason("");
                         }}
                       >
-                        Manual Clear All (Overlook)
+                        Mark all as OK
                       </button>
 
                       <button
                         type="button"
                         className="secondary-btn"
-                        onClick={() => triggerPrint("individual_agent")}
-                      >
-                        Print Individual Report
-                      </button>
-
-                      <button
-                        type="button"
-                        className="neutral-btn"
                         onClick={() =>
                           copyWithFeedback(
                             "agentMsg",
@@ -955,19 +960,25 @@ export default function DqaScoreDashboardPage() {
                         }
                       >
                         {copiedKey === "agentMsg"
-                          ? "Copied Message"
-                          : "Copy Message"}
+                          ? "Copied ✓"
+                          : "Copy message for agent"}
                       </button>
 
-                      <button
-                        type="button"
-                        className="neutral-btn"
-                        onClick={() =>
-                          handleDownloadSingleAgentCsv(selectedAgentGroup)
-                        }
-                      >
-                        Download CSV
-                      </button>
+                      <ExportMenu
+                        items={[
+                          {
+                            label: "Print this agent's report",
+                            icon: "print",
+                            onSelect: () => triggerPrint("individual_agent"),
+                          },
+                          {
+                            label: "Download CSV",
+                            icon: "csv",
+                            onSelect: () =>
+                              handleDownloadSingleAgentCsv(selectedAgentGroup),
+                          },
+                        ]}
+                      />
                     </div>
                   </div>
 
@@ -981,8 +992,8 @@ export default function DqaScoreDashboardPage() {
                       <div className="field-label-row">
                         <span className="field-label">
                           {clearTarget.mode === "agent"
-                            ? `Manual Clear All Open Flags for ${clearTarget.agentId}`
-                            : `Manual Clear Single Flagged Row`}
+                            ? `Mark all issues for ${clearTarget.agentId} as OK`
+                            : `Mark this row as OK`}
                         </span>
                         <button
                           type="button"
@@ -998,7 +1009,7 @@ export default function DqaScoreDashboardPage() {
                       <input
                         type="text"
                         className="saas-input"
-                        placeholder="Enter short M&E audit reason (e.g. Verified verbally with farmer / supervisor)"
+                        placeholder="Why is this OK? (e.g. Confirmed by phone with the farmer)"
                         value={clearReason}
                         onChange={(e) => setClearReason(e.target.value)}
                       />
@@ -1008,7 +1019,7 @@ export default function DqaScoreDashboardPage() {
                         style={{ alignSelf: "flex-start" }}
                         disabled={isBusy}
                       >
-                        {isBusy ? "Saving Clear..." : "Confirm Manual Clear"}
+                        {isBusy ? "Saving…" : "Confirm"}
                       </button>
                     </form>
                   )}
@@ -1030,8 +1041,8 @@ export default function DqaScoreDashboardPage() {
                               <thead>
                                 <tr>
                                   <th scope="col">Row #</th>
-                                  <th scope="col">Unique Key</th>
-                                  <th scope="col">What to Fix in Field</th>
+                                  <th scope="col">Response ID</th>
+                                  <th scope="col">What to fix</th>
                                   <th scope="col" className="no-print">
                                     Row Action
                                   </th>
@@ -1062,7 +1073,7 @@ export default function DqaScoreDashboardPage() {
                                           setClearReason("");
                                         }}
                                       >
-                                        Manual Clear Row
+                                        Mark as OK
                                       </button>
                                     </td>
                                   </tr>
@@ -1088,36 +1099,34 @@ export default function DqaScoreDashboardPage() {
             <div>
               <h2 className="card-subheading">
                 {hasMappedAgents
-                  ? `Cleared / Passed Agents (${clearedAgentsList.length} of ${agents.length})`
-                  : `Clean Verified Rows (${activeRun.clean_rows} of ${activeRun.total_rows})`}
+                  ? `Passed agents (${clearedAgentsList.length} of ${agents.length})`
+                  : `Passed rows (${activeRun.clean_rows} of ${activeRun.total_rows})`}
               </h2>
               <p className="page-tagline">
                 {hasMappedAgents
-                  ? `All agents meeting ${greenThreshold}%+ with 0 open flags or approved exceptions.`
-                  : "All clean rows verified with 0 open DQA flags."}
+                  ? `Agents scoring ${greenThreshold}% or more with no issues left to fix.`
+                  : "Rows with no issues."}
               </p>
             </div>
 
             <div className="action-bar no-print">
-              <button
-                type="button"
-                className="secondary-btn"
-                onClick={() => triggerPrint("cleared_list")}
-              >
-                Print Cleared List
-              </button>
-              <button
-                type="button"
-                className="neutral-btn"
-                onClick={handleDownloadClearedCsv}
-                disabled={
-                  hasMappedAgents
-                    ? clearedAgentsList.length === 0
-                    : cleanRowsPreview.length === 0
-                }
-              >
-                Download Cleared CSV
-              </button>
+              <ExportMenu
+                items={[
+                  {
+                    label: "Print list",
+                    icon: "print",
+                    onSelect: () => triggerPrint("cleared_list"),
+                  },
+                  {
+                    label: "Download CSV",
+                    icon: "csv",
+                    onSelect: handleDownloadClearedCsv,
+                    disabled: hasMappedAgents
+                      ? clearedAgentsList.length === 0
+                      : cleanRowsPreview.length === 0,
+                  },
+                ]}
+              />
             </div>
           </div>
 
@@ -1125,9 +1134,8 @@ export default function DqaScoreDashboardPage() {
             clearedAgentsList.length === 0 ? (
               <div className="empty-state-box">
                 <p className="page-tagline">
-                  No agents are cleared at {greenThreshold}%+ yet. Review flagged
-                  agents in Tab 2 to Manual Clear or upload Archive &amp; Replace
-                  files.
+                  No agents have passed yet. Open "Needs fixing" to mark issues as
+                  OK or upload corrected data.
                 </p>
               </div>
             ) : (
@@ -1137,8 +1145,8 @@ export default function DqaScoreDashboardPage() {
                     <tr>
                       <th scope="col">Agent ID</th>
                       <th scope="col">Agent Name</th>
-                      <th scope="col">Clean Rows</th>
-                      <th scope="col">DQA Score</th>
+                      <th scope="col">Passed rows</th>
+                      <th scope="col">Score</th>
                       <th scope="col">Status</th>
                     </tr>
                   </thead>
@@ -1175,7 +1183,7 @@ export default function DqaScoreDashboardPage() {
                   <thead>
                     <tr>
                       <th scope="col">Row #</th>
-                      <th scope="col">Unique Key</th>
+                      <th scope="col">Response ID</th>
                       <th scope="col">Status</th>
                     </tr>
                   </thead>

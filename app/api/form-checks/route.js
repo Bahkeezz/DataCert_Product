@@ -44,7 +44,7 @@ export async function GET() {
   } catch (error) {
     console.error("GET /api/form-checks failed:", error);
     return NextResponse.json(
-      { error: "Could not load saved form checks from Neon." },
+      { error: "We couldn't load your saved form checks. Try again in a moment." },
       { status: 500 }
     );
   }
