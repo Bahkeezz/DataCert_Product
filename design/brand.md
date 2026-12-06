@@ -8,7 +8,7 @@
 | **Voice (3 Do lines)** | 1. **Do** use plain, direct sentences that explain what is wrong and how to fix it.<br>2. **Do** show exact numbers and row-level proof behind every score or warning.<br>3. **Do** speak calmly and respectfully, like a helpful M&E colleague. |
 | **Voice (3 Don't lines)** | 1. **Don't** use heavy technical jargon without a plain explanation.<br>2. **Don't** blame or scold field agents in error messages.<br>3. **Don't** use vague errors like "Something went wrong" or hype words. |
 | **Final product name and reason** | **DataCert.** Short, easy to remember, and clearly communicates certifying that field survey data is verified and ready for analysis and payment clearance. |
-| **Logo direction** | Clean bold wordmark **"DataCert"** in Inter Bold (`#1B365D` deep navy) with a simple checkmark-shield icon in teal (`#0D7377`), paired with [`design/logo.svg`](logo.svg). |
+| **Logo direction** | Clean bold wordmark **"DataCert"** in Poppins Bold (`#0F172A` & `#206542` Forest Green) with a checkmark-shield icon in Forest Green (`#206542` / `#184D32`) and Olive accent (`#B3C03E`), paired with [`design/logo.svg`](logo.svg). |
 
 ## Name Checks
 
@@ -25,12 +25,12 @@
 
 | Role | Hex | CSS Token | Notes |
 | :--- | :--- | :--- | :--- |
-| **Primary** | `#1B365D` | `--color-primary` | Deep navy for headings, brand mark, and primary buttons (hover: `#132744`) |
-| **Accent** | `#0D7377` | `--color-accent` | Teal for checkmark-shield icon, interactive highlights, and focus rings |
+| **Primary** | `#206542` | `--color-primary` | Extension Africa Forest Green for headings, brand mark, and primary buttons (hover: `#184D32`) |
+| **Accent** | `#B3C03E` | `--color-accent` | Olive Green for subtle indicators, shield outline, and accent highlights (never small text on white) |
 | **Background** | `#F8FAFC` | `--color-bg` | Clean light slate page background |
 | **Surface** | `#FFFFFF` | `--color-surface` | Card, table, and form input surface |
-| **Border** | `#CBD5E1` | `--color-border` | Subtle structural border for cards, tables, and inputs |
-| **Text** | `#1E293B` | `--color-text` | Primary body copy and labels (Muted: `#475569` / `--color-text-muted`) |
+| **Border** | `#E2E8F0` | `--color-border` | Crisp hairline structural border for cards, tables, and inputs (strong: `#CBD5E1`) |
+| **Text** | `#0F172A` | `--color-text` | Primary body copy and labels (Muted: `#475569` / `--color-text-muted`) |
 | **Success** | `#15803D` | `--color-success` | Certified / Green gate status text and icon (paired with `#DCFCE7` tint and label) |
 | **Warning** | `#B45309` | `--color-warning` | Needs review / Amber gate status text and icon (paired with `#FEF3C7` tint and label) |
 | **Error** | `#B91C1C` | `--color-error` | Flagged error / Red gate status text and icon (paired with `#FEE2E2` tint and label) |
@@ -39,16 +39,16 @@
 
 | Element | Foreground | Background | Ratio | Status and Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| **Body** | `#1E293B` | `#F8FAFC` | `13.98:1` | **Pass** (exceeds WCAG AA `4.5:1`) |
-| **Heading** | `#1B365D` | `#F8FAFC` | `11.59:1` | **Pass** (exceeds WCAG AA `4.5:1`) |
-| **Button** | `#FFFFFF` | `#1B365D` | `12.12:1` | **Pass** (exceeds WCAG AA `4.5:1`) |
-| **Error** | `#B91C1C` | `#F8FAFC` | `6.18:1` | **Pass** (fixed from `#EF4444` which failed at `3.60:1`) |
+| **Body** | `#0F172A` | `#F8FAFC` | `17.16:1` | **Pass** (exceeds WCAG AA `4.5:1`) |
+| **Heading** | `#206542` | `#F8FAFC` | `6.66:1` | **Pass** (exceeds WCAG AA `4.5:1`) |
+| **Button** | `#FFFFFF` | `#206542` | `6.96:1` | **Pass** (exceeds WCAG AA `4.5:1`) |
+| **Error** | `#B91C1C` | `#F8FAFC` | `6.18:1` | **Pass** (exceeds WCAG AA `4.5:1`) |
 
 ### Typography
 
 | Property | Specification | CSS Tokens |
 | :--- | :--- | :--- |
-| **Font family** | Inter (Google Fonts), fallback `system-ui, -apple-system, sans-serif` | `--font-heading`, `--font-body` |
+| **Font family** | Poppins (Google Fonts), fallback `system-ui, -apple-system, sans-serif` (with `tabular-nums` for numbers) | `--font-heading`, `--font-body` |
 | **Weights** | `400` (Regular), `500` (Medium), `600` (SemiBold), `700` (Bold) | Standard semantic weights |
 | **Body size and line-height** | Body `16px`, line-height `1.5` (headings line-height `1.25`) | `--text-md`, `--leading-normal`, `--leading-tight` |
 | **Type scale** | `12, 14, 16, 20, 24, 32, 40 px` | `--text-xs` to `--text-3xl` |

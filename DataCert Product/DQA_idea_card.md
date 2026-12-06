@@ -114,10 +114,17 @@ $$\text{DQA Readiness Score} = (w_1 D_1) + (w_2 D_2) + (w_3 D_3) + (w_4 D_4) + (
 * **Red ($< 80\%$, e.g., $50\% - 70\%$):** Major accuracy or consistency flaws; hold analysis and initiate field re-collection.
 * **Overlook / Override Button:** Keeps M&E officers in control. If a dataset has minor, easily fixable gaps (e.g., minor typos around $80\%$) that do not justify sending an agent back to the field, the M&E officer can explicitly mark them as **Overlooked** (counted as an *Approved Exception* with a logged audit reason) so fieldwork and analysis are not needlessly stalled.
 
-### 4.5 Accountability Loop, Archive & Replace, and Payment Clearance
+* **DQA Readiness / Pre-Analysis Report Printout:** For every evaluated dataset (especially Pre-Analysis internal pulls from Athena, Zoho Sheet, or CSV/Excel where no field agents exist), users can print or save an official **DQA Readiness Report** showing the dataset metadata, check mode, overall Readiness Score, Gate badge, 6-dimension breakdown, and flagged summary.
+
+### 4.5 All-Agent Clearance Registry, Archive & Replace, and Filtered Payment Clearance
+* **All-Agent Clearance Registry & Slicers (50 to 500+ Agents):** Every participating agent appears on the Clearance screen with a clear payout category so M&E can slice, search, and audit the entire field team rather than only agents with errors:
+  * **Cleared for Payment (Green):** Score `>= 98%` (or configurable `95%` threshold) and `0` open unresolved flags.
+  * **Cleared with Exception (Approved):** All flagged rows resolved via Archive & Replace or logged Overlook / Exception notes (`0` open flags).
+  * **Needs Review (Yellow):** Score `80%` to threshold (`97.9%` or `94.9%`) with minor gaps awaiting M&E review or exception sign-off.
+  * **On Hold / Paused (Red):** Score `< 80%` or contains Integrity flags (duplicate keys, speeding, GPS anomalies). Stipend is paused until resolved.
 * **FBA / Enumerator Error Reports:** When errors cannot be overlooked, the system generates a printable/shareable report grouped by agent showing the exact farmer rows that failed and why. The tracking M&E officer sends this directly to the agent in the field. **Stipends/commissions are paused** until errors are resolved.
 * **Archive & Replace (No Duplicates):** When an agent returns to the field and submits corrected data, the system **archives/quarantines** the old rejected submission (linked by Unique ID, Farmer Phone, or Email) rather than permanently erasing audit history, replacing it with the clean submission so every respondent remains unique and is never double-counted.
-* **Payment Clearance Report ($\text{M\&E} \rightarrow \text{Operations} \rightarrow \text{Finance}$):** Once agents pass their DQA threshold, the platform generates an official, printable **Payment Clearance Report** listing all qualified agents and their verified scores. M&E sends this printout to Operations, who forwards it to Finance as auditable proof for stipend/commission payout.
+* **Filtered Payment Clearance Report (M&E -> Operations -> Finance):** M&E can filter the registry (e.g., slice to **Cleared Only** across 30 of 50 agents) and print a clean, official **Payment Clearance Report** ready to attach directly to Finance payment vouchers.
 
 ### 4.6 Field Verification Suite (Spot Checks & Back Checks)
 * **Spot-Check Module ($20\%$ Target):** Provides a lightweight digital checklist for supervisors observing $20\%$ of active field interviews live (grading consent protocol, question neutrality, and device handling).

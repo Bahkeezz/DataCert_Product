@@ -118,6 +118,7 @@ textarea:focus-visible,
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   padding: var(--space-6);
+  box-shadow: var(--shadow-card);
   margin-bottom: var(--space-6);
 }
 
@@ -128,11 +129,13 @@ textarea:focus-visible,
 }
 
 .section-number {
-  display: block;
+  display: inline-block;
   font-size: var(--text-xs);
   font-weight: 700;
   text-transform: uppercase;
-  color: var(--color-accent);
+  color: var(--color-primary);
+  border-left: 3px solid var(--color-accent);
+  padding-left: var(--space-2);
   margin-bottom: var(--space-1);
 }
 
@@ -594,6 +597,7 @@ textarea:focus-visible,
   font-family: var(--font-heading);
   font-size: var(--text-3xl);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   line-height: var(--leading-tight);
   color: var(--color-primary);
 }
@@ -630,6 +634,7 @@ textarea:focus-visible,
   font-family: var(--font-heading);
   font-size: var(--text-lg);
   font-weight: 700;
+  font-variant-numeric: tabular-nums;
   color: var(--color-text);
 }
 
@@ -1013,10 +1018,10 @@ textarea:focus-visible,
 }
 
 .dc-navbar-compact .nav-link[aria-current="page"] {
-  background-color: var(--color-bg);
+  background-color: var(--color-primary-tint);
   color: var(--color-primary);
-  border: 2px solid var(--color-accent);
-  font-weight: 700;
+  border: 1px solid var(--color-primary);
+  font-weight: 600;
 }
 
 .app-main-compact {
