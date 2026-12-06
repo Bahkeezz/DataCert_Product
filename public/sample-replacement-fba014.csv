@@ -1,0 +1,3 @@
+farmer_id,farmer_phone,farmer_name,agent_id,agent_name,plot_size_ha,yield_kg,survey_date,duration_seconds,gps_lat,gps_lon,gps_accuracy_m
+KN-1004,08031234504,Bello Musa,FBA-014,Musa Bello,1.8,3600,2026-11-19,315,11.9810,8.5490,7
+KN-1005,08039994505,Kabiru Danladi,FBA-014,Musa Bello,1.0,2100,2026-11-19,280,12.0210,8.5620,9
