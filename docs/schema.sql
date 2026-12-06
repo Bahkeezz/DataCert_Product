@@ -29,9 +29,11 @@ CREATE TABLE IF NOT EXISTS dqa_runs (
   check_purpose text NOT NULL DEFAULT 'field_survey'
     CHECK (check_purpose IN ('field_survey', 'general_dataset')),
   source_type text NOT NULL
-    CHECK (source_type IN ('csv_excel', 'kobo_api')),
+    CHECK (source_type IN ('csv_excel', 'kobo_api', 'athena_live')),
   source_platform text NOT NULL DEFAULT 'excel_csv'
     CHECK (source_platform IN ('kobotoolbox_api', 'kobotoolbox_export', 'google_forms', 'zoho_forms', 'zoho_sheet', 'athena', 'excel_csv')),
+  source_config jsonb NOT NULL DEFAULT '{}'::jsonb,
+  last_synced_at timestamptz,
   scoring_mode text NOT NULL DEFAULT 'equal'
     CHECK (scoring_mode IN ('equal', 'weighted')),
   unique_key_field text NOT NULL

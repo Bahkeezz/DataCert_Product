@@ -12,6 +12,12 @@ import {
   parseDatasetBuffer,
   SpreadsheetParseError,
 } from "../../../lib/spreadsheet";
+import {
+  AthenaConnectorError,
+  fetchAthenaTableRows,
+  validateAthenaConfig,
+  validateAthenaIdentifier,
+} from "../../../lib/athena";
 
 export const dynamic = "force-dynamic";
 
@@ -197,6 +203,7 @@ export async function POST(request) {
       ? rawPlatform
       : "excel_csv";
     const sheetName = String(formData.get("sheetName") || "").trim();
+    const requestedSourceType = String(formData.get("sourceType") || "").trim();
     const entityScope = String(
       formData.get("entityScope") || "field_survey_both"
     ).trim();
@@ -214,6 +221,9 @@ export async function POST(request) {
     let rawHeaders;
     let dataRows;
     let fileName = "survey.csv";
+    let athenaSourceConfig = null;
+    const isAthenaLive =
+      sourcePlatform === "athena" && requestedSourceType === "athena_live";
 
     if (sourcePlatform === "kobotoolbox_api") {
       const serverUrl = String(
@@ -230,6 +240,40 @@ export async function POST(request) {
       rawHeaders = koboData.rawHeaders;
       dataRows = koboData.dataRows;
       fileName = `kobo_${assetUid}.json`;
+    } else if (isAthenaLive) {
+      const validConfig = validateAthenaConfig(
+        {
+          region: formData.get("athenaRegion"),
+          outputLocation: formData.get("athenaOutputLocation"),
+          accessKeyId: formData.get("athenaAccessKeyId"),
+          secretAccessKey: formData.get("athenaSecretAccessKey"),
+        },
+        { requireOutputLocation: true }
+      );
+      const cleanDb = validateAthenaIdentifier(
+        formData.get("athenaDatabase"),
+        "Database"
+      );
+      const cleanTable = validateAthenaIdentifier(
+        formData.get("athenaTable"),
+        "Table"
+      );
+
+      const athenaData = await fetchAthenaTableRows(
+        validConfig,
+        cleanDb,
+        cleanTable,
+        5000
+      );
+      rawHeaders = athenaData.rawHeaders;
+      dataRows = athenaData.dataRows;
+      fileName = `athena_${cleanDb}_${cleanTable}.json`;
+      athenaSourceConfig = {
+        region: validConfig.region,
+        database: cleanDb,
+        table: cleanTable,
+        outputLocation: validConfig.outputLocation,
+      };
     } else {
       const file = formData.get("file");
       const fileError = validateUploadedFile(file, "Dataset file", {
@@ -267,6 +311,7 @@ export async function POST(request) {
       sheetName,
       projectName,
       sourcePlatform,
+      sourceTypeOverride: isAthenaLive ? "athena_live" : "",
       checkPurpose,
       scoringMode,
       uniqueKey,
@@ -275,55 +320,133 @@ export async function POST(request) {
       templateName: String(formData.get("templateName") || "").trim(),
     });
 
-    const insertedRuns = await sql`
-      INSERT INTO dqa_runs (
-        user_id,
-        project_name,
-        check_purpose,
-        source_type,
-        source_platform,
-        scoring_mode,
-        unique_key_field,
-        column_mapping,
-        agent_summaries,
-        total_rows,
-        clean_rows,
-        flagged_rows_count,
-        readiness_score,
-        gate_status
-      ) VALUES (
-        ${user.id}::uuid,
-        ${result.run.project_name},
-        ${result.run.check_purpose},
-        ${result.run.source_type},
-        ${result.run.source_platform},
-        ${result.run.scoring_mode},
-        ${result.run.unique_key_field},
-        ${JSON.stringify(result.run.column_mapping)}::jsonb,
-        ${JSON.stringify(result.run.agent_summaries)}::jsonb,
-        ${result.run.total_rows},
-        ${result.run.clean_rows},
-        ${result.run.flagged_rows_count},
-        ${result.run.readiness_score},
-        ${result.run.gate_status}
-      )
-      RETURNING
-        id,
-        project_name,
-        check_purpose,
-        source_type,
-        source_platform,
-        scoring_mode,
-        unique_key_field,
-        column_mapping,
-        agent_summaries,
-        total_rows,
-        clean_rows,
-        flagged_rows_count,
-        readiness_score,
-        gate_status,
-        created_at
-    `;
+    let insertedRuns;
+    if (isAthenaLive) {
+      try {
+        insertedRuns = await sql`
+          INSERT INTO dqa_runs (
+            user_id,
+            project_name,
+            check_purpose,
+            source_type,
+            source_platform,
+            source_config,
+            last_synced_at,
+            scoring_mode,
+            unique_key_field,
+            column_mapping,
+            agent_summaries,
+            total_rows,
+            clean_rows,
+            flagged_rows_count,
+            readiness_score,
+            gate_status
+          ) VALUES (
+            ${user.id}::uuid,
+            ${result.run.project_name},
+            ${result.run.check_purpose},
+            ${result.run.source_type},
+            ${result.run.source_platform},
+            ${JSON.stringify(athenaSourceConfig)}::jsonb,
+            now(),
+            ${result.run.scoring_mode},
+            ${result.run.unique_key_field},
+            ${JSON.stringify(result.run.column_mapping)}::jsonb,
+            ${JSON.stringify(result.run.agent_summaries)}::jsonb,
+            ${result.run.total_rows},
+            ${result.run.clean_rows},
+            ${result.run.flagged_rows_count},
+            ${result.run.readiness_score},
+            ${result.run.gate_status}
+          )
+          RETURNING
+            id,
+            project_name,
+            check_purpose,
+            source_type,
+            source_platform,
+            source_config,
+            last_synced_at,
+            scoring_mode,
+            unique_key_field,
+            column_mapping,
+            agent_summaries,
+            total_rows,
+            clean_rows,
+            flagged_rows_count,
+            readiness_score,
+            gate_status,
+            created_at
+        `;
+      } catch (err) {
+        const msg = String(err?.message || "").toLowerCase();
+        if (
+          err?.code === "42703" ||
+          err?.code === "23514" ||
+          msg.includes("source_config") ||
+          msg.includes("source_type")
+        ) {
+          return NextResponse.json(
+            {
+              error:
+                "Database migration required for live Athena runs. Run docs/migration_athena.sql in the Neon SQL Editor first.",
+            },
+            { status: 400 }
+          );
+        }
+        throw err;
+      }
+    } else {
+      insertedRuns = await sql`
+        INSERT INTO dqa_runs (
+          user_id,
+          project_name,
+          check_purpose,
+          source_type,
+          source_platform,
+          scoring_mode,
+          unique_key_field,
+          column_mapping,
+          agent_summaries,
+          total_rows,
+          clean_rows,
+          flagged_rows_count,
+          readiness_score,
+          gate_status
+        ) VALUES (
+          ${user.id}::uuid,
+          ${result.run.project_name},
+          ${result.run.check_purpose},
+          ${result.run.source_type},
+          ${result.run.source_platform},
+          ${result.run.scoring_mode},
+          ${result.run.unique_key_field},
+          ${JSON.stringify(result.run.column_mapping)}::jsonb,
+          ${JSON.stringify(result.run.agent_summaries)}::jsonb,
+          ${result.run.total_rows},
+          ${result.run.clean_rows},
+          ${result.run.flagged_rows_count},
+          ${result.run.readiness_score},
+          ${result.run.gate_status}
+        )
+        RETURNING
+          id,
+          project_name,
+          check_purpose,
+          source_type,
+          source_platform,
+          scoring_mode,
+          unique_key_field,
+          column_mapping,
+          agent_summaries,
+          total_rows,
+          clean_rows,
+          flagged_rows_count,
+          readiness_score,
+          gate_status,
+          created_at
+      `;
+    }
 
     const savedRun = insertedRuns[0];
 
@@ -446,6 +569,12 @@ export async function POST(request) {
       { status: 201 }
     );
   } catch (error) {
+    if (error instanceof AthenaConnectorError) {
+      return NextResponse.json(
+        { error: error.message },
+        { status: error.statusCode || 400 }
+      );
+    }
     if (
       error instanceof DqaValidationError ||
       error instanceof SpreadsheetParseError

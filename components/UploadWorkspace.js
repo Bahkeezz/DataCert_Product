@@ -40,11 +40,21 @@ const DATA_SOURCE_TILES = [
   {
     id: "athena",
     label: "Amazon Athena",
-    subtitle: "Warehouse Query Export",
+    subtitle: "Live Warehouse Query",
     defaultPlatform: "athena",
     matches: ["athena"],
     icon: "warehouse",
   },
+];
+
+const ATHENA_REGIONS = [
+  { value: "us-east-1", label: "US East (N. Virginia) - us-east-1" },
+  { value: "us-west-2", label: "US West (Oregon) - us-west-2" },
+  { value: "eu-west-1", label: "Europe (Ireland) - eu-west-1" },
+  { value: "eu-central-1", label: "Europe (Frankfurt) - eu-central-1" },
+  { value: "af-south-1", label: "Africa (Cape Town) - af-south-1" },
+  { value: "ap-southeast-1", label: "Asia Pacific (Singapore) - ap-southeast-1" },
+  { value: "__custom__", label: "Custom AWS Region..." },
 ];
 
 const SOURCE_LABELS = {
@@ -53,7 +63,7 @@ const SOURCE_LABELS = {
   google_forms: "Google Forms (CSV / Excel Export)",
   zoho_forms: "Zoho Forms (CSV / Excel Export)",
   zoho_sheet: "Zoho Sheet (CSV / Excel Export)",
-  athena: "Amazon Athena (CSV / Excel Export)",
+  athena: "Amazon Athena (Live Warehouse Query)",
   excel_csv: "Excel / CSV Workbook",
 };
 
@@ -321,6 +331,22 @@ export default function UploadDatasetPage() {
   const [koboPreviewInfo, setKoboPreviewInfo] = useState("");
   const [isFetchingKobo, setIsFetchingKobo] = useState(false);
 
+  // Amazon Athena Live Connector state (credentials stay in memory only, never persisted)
+  const [athenaRegionPreset, setAthenaRegionPreset] = useState("us-east-1");
+  const [athenaCustomRegion, setAthenaCustomRegion] = useState("");
+  const [athenaOutputLocation, setAthenaOutputLocation] = useState("");
+  const [athenaAccessKeyId, setAthenaAccessKeyId] = useState("");
+  const [athenaSecretAccessKey, setAthenaSecretAccessKey] = useState("");
+  const [showAthenaSecret, setShowAthenaSecret] = useState(false);
+  const [athenaDatabases, setAthenaDatabases] = useState([]);
+  const [athenaDatabase, setAthenaDatabase] = useState("");
+  const [athenaTables, setAthenaTables] = useState([]);
+  const [athenaTable, setAthenaTable] = useState("");
+  const [isLoadingAthenaDbs, setIsLoadingAthenaDbs] = useState(false);
+  const [isLoadingAthenaTables, setIsLoadingAthenaTables] = useState(false);
+  const [isPreviewingAthena, setIsPreviewingAthena] = useState(false);
+  const [athenaPreviewInfo, setAthenaPreviewInfo] = useState("");
+
   const [isDragging, setIsDragging] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -329,13 +355,22 @@ export default function UploadDatasetPage() {
 
   const fileInputRef = useRef(null);
   const isKoboApi = sourcePlatform === "kobotoolbox_api";
+  const isAthenaLive = sourcePlatform === "athena";
+  const resolvedAthenaRegion =
+    athenaRegionPreset === "__custom__"
+      ? athenaCustomRegion.trim()
+      : athenaRegionPreset;
   const isKoboGroup =
     sourcePlatform === "kobotoolbox_export" ||
     sourcePlatform === "kobotoolbox_api";
   const isZohoGroup =
     sourcePlatform === "zoho_forms" || sourcePlatform === "zoho_sheet";
   const hasDetectedHeaders = detectedColumns.length > 0;
-  const canOpenStep2 = hasDetectedHeaders && !isInspectingFile;
+  const canOpenStep2 =
+    hasDetectedHeaders &&
+    !isInspectingFile &&
+    !isFetchingKobo &&
+    !isPreviewingAthena;
   const canOpenStep3 =
     canOpenStep2 && Boolean(columnMapping.unique_key_column);
   const showFarmerFields =
@@ -591,6 +626,153 @@ export default function UploadDatasetPage() {
     }
   }
 
+  async function loadAthenaTablesForDb(dbName, credsOverride = null) {
+    if (!dbName) {
+      setAthenaTables([]);
+      setAthenaTable("");
+      return;
+    }
+
+    setIsLoadingAthenaTables(true);
+    setAthenaTables([]);
+    setAthenaTable("");
+    setAthenaPreviewInfo("");
+    try {
+      const creds = credsOverride || {
+        region: resolvedAthenaRegion,
+        accessKeyId: athenaAccessKeyId,
+        secretAccessKey: athenaSecretAccessKey,
+      };
+      const res = await fetch("/api/athena/tables", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...creds,
+          database: dbName,
+        }),
+      });
+      if (res.status === 401 && !res.headers.get("content-type")?.includes("json")) {
+        window.location.assign("/login");
+        return;
+      }
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMessage(data.error || `Could not load tables for "${dbName}".`);
+        return;
+      }
+      const tbls = data.tables || [];
+      setAthenaTables(tbls);
+      if (tbls.length > 0) {
+        setAthenaTable(tbls[0].name);
+      }
+    } catch {
+      setErrorMessage("Network error while loading Athena tables.");
+    } finally {
+      setIsLoadingAthenaTables(false);
+    }
+  }
+
+  async function handleConnectAthenaDatabases() {
+    setErrorMessage("");
+    setAthenaPreviewInfo("");
+
+    if (!resolvedAthenaRegion) {
+      setErrorMessage("Select or enter an AWS region first.");
+      return;
+    }
+    if (!athenaAccessKeyId.trim() || !athenaSecretAccessKey.trim()) {
+      setErrorMessage("Enter your AWS Access Key ID and Secret Access Key.");
+      return;
+    }
+
+    setIsLoadingAthenaDbs(true);
+    setAthenaDatabases([]);
+    setAthenaDatabase("");
+    setAthenaTables([]);
+    setAthenaTable("");
+    try {
+      const creds = {
+        region: resolvedAthenaRegion,
+        accessKeyId: athenaAccessKeyId,
+        secretAccessKey: athenaSecretAccessKey,
+      };
+      const res = await fetch("/api/athena/databases", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(creds),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMessage(
+          data.error || "Could not connect to AWS Athena. Verify your credentials."
+        );
+        return;
+      }
+      const dbs = data.databases || [];
+      setAthenaDatabases(dbs);
+      if (dbs.length === 0) {
+        setErrorMessage("Connected to AWS Athena, but 0 databases were found in AwsDataCatalog.");
+        return;
+      }
+      setAthenaDatabase(dbs[0]);
+      await loadAthenaTablesForDb(dbs[0], creds);
+    } catch {
+      setErrorMessage("Network error while connecting to AWS Athena.");
+    } finally {
+      setIsLoadingAthenaDbs(false);
+    }
+  }
+
+  async function handlePreviewAthenaTable() {
+    setErrorMessage("");
+    setAthenaPreviewInfo("");
+
+    if (!athenaOutputLocation.trim().startsWith("s3://")) {
+      setErrorMessage(
+        "Enter your S3 Query Results Bucket path starting with s3:// before running a query."
+      );
+      return;
+    }
+    if (!athenaDatabase || !athenaTable) {
+      setErrorMessage("Select an Athena database and table first.");
+      return;
+    }
+
+    setIsPreviewingAthena(true);
+    try {
+      const res = await fetch("/api/athena/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          region: resolvedAthenaRegion,
+          outputLocation: athenaOutputLocation,
+          accessKeyId: athenaAccessKeyId,
+          secretAccessKey: athenaSecretAccessKey,
+          database: athenaDatabase,
+          table: athenaTable,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMessage(
+          data.error || "Could not preview Athena table columns."
+        );
+        return;
+      }
+      applyDetectedHeaders(
+        data.headers || [],
+        `${athenaDatabase}_${athenaTable}`
+      );
+      setAthenaPreviewInfo(
+        `Previewed ${athenaDatabase}.${athenaTable}: ${data.headers.length} columns and ${data.rowCount} sample rows ready.`
+      );
+    } catch {
+      setErrorMessage("Network error while previewing Athena table.");
+    } finally {
+      setIsPreviewingAthena(false);
+    }
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
     setErrorMessage("");
@@ -599,6 +781,20 @@ export default function UploadDatasetPage() {
       if (!koboAssetUid.trim() || !koboApiToken.trim()) {
         setErrorMessage(
           "Enter your Kobo Asset UID and API Token to pull submissions."
+        );
+        return;
+      }
+    } else if (isAthenaLive) {
+      if (
+        !resolvedAthenaRegion ||
+        !athenaOutputLocation.trim() ||
+        !athenaAccessKeyId.trim() ||
+        !athenaSecretAccessKey.trim() ||
+        !athenaDatabase ||
+        !athenaTable
+      ) {
+        setErrorMessage(
+          "Connect to AWS Athena and select a database, table, and S3 output bucket before running DQA."
         );
         return;
       }
@@ -639,7 +835,7 @@ export default function UploadDatasetPage() {
     setIsSubmitting(true);
     try {
       await saveAuditDraft({
-        file: isKoboApi ? null : selectedFile,
+        file: isKoboApi || isAthenaLive ? null : selectedFile,
         sourcePlatform,
         projectName,
         checkPurpose,
@@ -675,6 +871,14 @@ export default function UploadDatasetPage() {
         formData.append("koboServerUrl", koboServerUrl);
         formData.append("koboAssetUid", koboAssetUid);
         formData.append("koboApiToken", koboApiToken);
+      } else if (isAthenaLive) {
+        formData.append("sourceType", "athena_live");
+        formData.append("athenaRegion", resolvedAthenaRegion);
+        formData.append("athenaOutputLocation", athenaOutputLocation.trim());
+        formData.append("athenaAccessKeyId", athenaAccessKeyId.trim());
+        formData.append("athenaSecretAccessKey", athenaSecretAccessKey);
+        formData.append("athenaDatabase", athenaDatabase);
+        formData.append("athenaTable", athenaTable);
       } else {
         formData.append("file", selectedFile);
       }
@@ -709,7 +913,9 @@ export default function UploadDatasetPage() {
       setErrorMessage(
         isKoboApi
           ? "Connect your KoboToolbox form and detect columns before continuing."
-          : "Upload a valid .csv or .xlsx file first to detect column headers."
+          : isAthenaLive
+            ? "Connect to AWS Athena and click Preview & Detect Columns before continuing."
+            : "Upload a valid .csv or .xlsx file first to detect column headers."
       );
       return;
     }
@@ -961,6 +1167,240 @@ export default function UploadDatasetPage() {
                       )}
                     </div>
                   </div>
+                ) : isAthenaLive ? (
+                  <div className="athena-panel">
+                    <div className="athena-grid">
+                      <div className="field-group">
+                        <label htmlFor="athena-region-select" className="field-label">
+                          AWS Region
+                        </label>
+                        <select
+                          id="athena-region-select"
+                          className="saas-select"
+                          value={athenaRegionPreset}
+                          onChange={(e) => setAthenaRegionPreset(e.target.value)}
+                        >
+                          {ATHENA_REGIONS.map((reg) => (
+                            <option key={reg.value} value={reg.value}>
+                              {reg.label}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      {athenaRegionPreset === "__custom__" && (
+                        <div className="field-group">
+                          <label htmlFor="athena-custom-region" className="field-label">
+                            Custom AWS Region
+                          </label>
+                          <input
+                            type="text"
+                            id="athena-custom-region"
+                            className="saas-input"
+                            placeholder="e.g. me-south-1"
+                            autoComplete="off"
+                            value={athenaCustomRegion}
+                            onChange={(e) => setAthenaCustomRegion(e.target.value)}
+                          />
+                        </div>
+                      )}
+
+                      <div className="field-group">
+                        <label htmlFor="athena-output-bucket" className="field-label">
+                          S3 Query Results Bucket
+                        </label>
+                        <input
+                          type="text"
+                          id="athena-output-bucket"
+                          className="saas-input"
+                          placeholder="s3://your-athena-results-bucket/datacert/"
+                          autoComplete="off"
+                          value={athenaOutputLocation}
+                          onChange={(e) => setAthenaOutputLocation(e.target.value)}
+                        />
+                      </div>
+
+                      <div className="field-group">
+                        <label htmlFor="athena-access-key" className="field-label">
+                          AWS Access Key ID
+                        </label>
+                        <input
+                          type="text"
+                          id="athena-access-key"
+                          className="saas-input"
+                          placeholder="AKIA..."
+                          autoComplete="off"
+                          value={athenaAccessKeyId}
+                          onChange={(e) => setAthenaAccessKeyId(e.target.value)}
+                        />
+                      </div>
+
+                      <div className="field-group">
+                        <label htmlFor="athena-secret-key" className="field-label">
+                          AWS Secret Access Key
+                        </label>
+                        <div className="password-input-wrap">
+                          <input
+                            type={showAthenaSecret ? "text" : "password"}
+                            id="athena-secret-key"
+                            className="saas-input password-input-padded"
+                            placeholder="Enter IAM secret access key"
+                            autoComplete="off"
+                            value={athenaSecretAccessKey}
+                            onChange={(e) => setAthenaSecretAccessKey(e.target.value)}
+                          />
+                          <button
+                            type="button"
+                            className="password-toggle-btn"
+                            onClick={() => setShowAthenaSecret((prev) => !prev)}
+                            aria-label={
+                              showAthenaSecret ? "Hide secret key" : "Show secret key"
+                            }
+                            aria-pressed={showAthenaSecret}
+                          >
+                            {showAthenaSecret ? (
+                              <svg
+                                width="18"
+                                height="18"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                                <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                                <line x1="1" y1="1" x2="23" y2="23" />
+                              </svg>
+                            ) : (
+                              <svg
+                                width="18"
+                                height="18"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                aria-hidden="true"
+                              >
+                                <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                                <circle cx="12" cy="12" r="3" />
+                              </svg>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="athena-actions-row">
+                      <button
+                        type="button"
+                        className="btn-primary-cta"
+                        style={{ width: "auto", minWidth: "230px" }}
+                        onClick={handleConnectAthenaDatabases}
+                        disabled={isLoadingAthenaDbs}
+                      >
+                        {isLoadingAthenaDbs ? (
+                          <>
+                            <span className="spinner" aria-hidden="true" />
+                            <span>Connecting to AWS...</span>
+                          </>
+                        ) : (
+                          "Connect & Load Databases"
+                        )}
+                      </button>
+                    </div>
+
+                    <p className="athena-security-note">
+                      Credentials are used only for this live session and are
+                      never stored in DataCert.
+                    </p>
+
+                    {athenaDatabases.length > 0 && (
+                      <div className="athena-catalog-box">
+                        <div className="athena-grid">
+                          <div className="field-group">
+                            <label htmlFor="athena-db-select" className="field-label">
+                              Database ({athenaDatabases.length} available)
+                            </label>
+                            <select
+                              id="athena-db-select"
+                              className="saas-select"
+                              value={athenaDatabase}
+                              disabled={isLoadingAthenaTables}
+                              onChange={(e) => {
+                                const db = e.target.value;
+                                setAthenaDatabase(db);
+                                loadAthenaTablesForDb(db);
+                              }}
+                            >
+                              {athenaDatabases.map((db) => (
+                                <option key={db} value={db}>
+                                  {db}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+
+                          <div className="field-group">
+                            <label htmlFor="athena-table-select" className="field-label">
+                              Table{" "}
+                              {isLoadingAthenaTables
+                                ? "(Loading...)"
+                                : `(${athenaTables.length} found)`}
+                            </label>
+                            <select
+                              id="athena-table-select"
+                              className="saas-select"
+                              value={athenaTable}
+                              disabled={isLoadingAthenaTables || athenaTables.length === 0}
+                              onChange={(e) => {
+                                setAthenaTable(e.target.value);
+                                setAthenaPreviewInfo("");
+                              }}
+                            >
+                              {athenaTables.length === 0 ? (
+                                <option value="">No tables in database</option>
+                              ) : (
+                                athenaTables.map((tbl) => (
+                                  <option key={tbl.name} value={tbl.name}>
+                                    {tbl.name}
+                                    {tbl.columns?.length
+                                      ? ` (${tbl.columns.length} cols)`
+                                      : ""}
+                                  </option>
+                                ))
+                              )}
+                            </select>
+                          </div>
+                        </div>
+
+                        <div className="athena-preview-bar">
+                          <button
+                            type="button"
+                            className="secondary-btn"
+                            onClick={handlePreviewAthenaTable}
+                            disabled={
+                              isPreviewingAthena ||
+                              isLoadingAthenaTables ||
+                              !athenaDatabase ||
+                              !athenaTable
+                            }
+                          >
+                            {isPreviewingAthena
+                              ? "Querying Sample Rows..."
+                              : "Preview & Detect Columns"}
+                          </button>
+                          {athenaPreviewInfo && (
+                            <span className="detected-pill">{athenaPreviewInfo}</span>
+                          )}
+                        </div>
+                      </div>
+                    )}
+                  </div>
                 ) : (
                   <>
                     <div
@@ -1122,10 +1562,15 @@ export default function UploadDatasetPage() {
                     <span className="field-label">
                       {isKoboApi
                         ? `Kobo Asset: ${koboAssetUid}`
-                        : selectedFile?.name || "Uploaded Dataset"}
+                        : isAthenaLive
+                          ? `Athena: ${athenaDatabase}.${athenaTable}`
+                          : selectedFile?.name || "Uploaded Dataset"}
                     </span>
                     <p className="dropzone-meta" style={{ margin: 0 }}>
                       {SOURCE_LABELS[sourcePlatform] || sourcePlatform}
+                      {isAthenaLive && resolvedAthenaRegion
+                        ? ` | Region: ${resolvedAthenaRegion}`
+                        : ""}
                       {selectedSheet ? ` | Sheet: ${selectedSheet}` : ""}
                       {` | ${detectedColumns.length} columns detected`}
                     </p>
@@ -1135,7 +1580,7 @@ export default function UploadDatasetPage() {
                     className="secondary-btn"
                     onClick={() => setCurrentStep(1)}
                   >
-                    Change File
+                    {isAthenaLive ? "Change Table" : "Change File"}
                   </button>
                 </div>
 
@@ -1561,7 +2006,11 @@ export default function UploadDatasetPage() {
                     <div className="review-stat-item">
                       <span className="review-stat-label">Project Wave</span>
                       <strong className="review-stat-value">
-                        {projectName.trim() || selectedFile?.name || "Survey Audit"}
+                        {projectName.trim() ||
+                          (isAthenaLive
+                            ? `${athenaDatabase} ${athenaTable}`
+                            : selectedFile?.name) ||
+                          "Survey Audit"}
                       </strong>
                     </div>
                     <div className="review-stat-item">
@@ -1571,13 +2020,17 @@ export default function UploadDatasetPage() {
                       </strong>
                     </div>
                     <div className="review-stat-item">
-                      <span className="review-stat-label">Dataset / Sheet</span>
+                      <span className="review-stat-label">
+                        {isAthenaLive ? "Warehouse Table" : "Dataset / Sheet"}
+                      </span>
                       <strong className="review-stat-value">
                         {isKoboApi
                           ? `Asset ${koboAssetUid}`
-                          : `${selectedFile?.name || "Uploaded file"}${
-                              selectedSheet ? ` (${selectedSheet})` : ""
-                            }`}
+                          : isAthenaLive
+                            ? `${athenaDatabase}.${athenaTable} (${resolvedAthenaRegion})`
+                            : `${selectedFile?.name || "Uploaded file"}${
+                                selectedSheet ? ` (${selectedSheet})` : ""
+                              }`}
                       </strong>
                     </div>
                     <div className="review-stat-item">

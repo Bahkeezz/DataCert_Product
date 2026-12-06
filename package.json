@@ -8,6 +8,7 @@
     "start": "next start"
   },
   "dependencies": {
+    "@aws-sdk/client-athena": "^3.1185.0",
     "@neondatabase/serverless": "^1.2.2",
     "bcryptjs": "^3.0.3",
     "exceljs": "^4.4.0",
