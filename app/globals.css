@@ -454,6 +454,17 @@ select:focus-visible,
   color: var(--color-text-muted);
 }
 
+.saas-input:-webkit-autofill,
+.saas-input:-webkit-autofill:hover,
+.saas-input:-webkit-autofill:focus,
+.saas-input:-webkit-autofill:active {
+  -webkit-box-shadow: 0 0 0 1000px #ffffff inset;
+  box-shadow: 0 0 0 1000px #ffffff inset;
+  -webkit-text-fill-color: var(--color-text);
+  caret-color: var(--color-text);
+  transition: background-color 5000s ease-in-out 0s;
+}
+
 /* Step 4: Primary Forest Green CTA */
 .btn-primary-cta {
   width: 100%;
@@ -1749,54 +1760,267 @@ select:focus-visible,
   border-color: var(--color-primary-hover);
 }
 
-.auth-shell {
-  min-height: calc(100vh - 150px);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: var(--space-6) var(--space-4);
+/* White canvas for Public Welcome & Split Auth routes */
+body:has(.welcome-shell),
+body:has(.auth-split-shell) {
+  background-color: var(--color-surface);
 }
 
-.auth-card {
-  width: 100%;
-  max-width: 440px;
+/* ============================================================
+   Public Welcome Landing Page (/)
+   ============================================================ */
+.welcome-shell {
+  padding: var(--space-8) 0 var(--space-12);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+}
+
+.welcome-hero {
+  max-width: 720px;
+  padding-top: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+
+.welcome-kicker {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--color-primary);
+  background-color: var(--color-primary-tint);
+  border: 1px solid #bbf7d0;
+  padding: 4px 12px;
+  border-radius: var(--radius-full);
+}
+
+.welcome-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: clamp(28px, 4.2vw, 40px);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+  color: var(--color-text);
+}
+
+.welcome-subtitle {
+  margin: 0;
+  font-size: var(--text-md);
+  line-height: 1.65;
+  color: var(--color-text-muted);
+  max-width: 640px;
+}
+
+.welcome-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  margin-top: var(--space-2);
+}
+
+.welcome-btn-primary,
+.welcome-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 10px 22px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.welcome-btn-primary {
+  background-color: var(--color-primary);
+  border: 1px solid var(--color-primary);
+  color: var(--color-on-primary);
+  box-shadow: var(--shadow-card);
+}
+
+.welcome-btn-primary:hover {
+  background-color: var(--color-primary-hover);
+  border-color: var(--color-primary-hover);
+  box-shadow: var(--shadow-hover);
+}
+
+.welcome-btn-secondary {
+  background-color: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  color: var(--color-text);
+}
+
+.welcome-btn-secondary:hover {
+  background-color: var(--color-bg);
+  border-color: var(--color-text-muted);
+}
+
+.welcome-features-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-6);
+}
+
+.welcome-feature-card {
   background-color: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
+  padding: var(--space-6);
   box-shadow: var(--shadow-card);
-  padding: var(--space-7);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.welcome-feature-top {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.welcome-step-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-sm);
+  background-color: var(--color-primary-tint);
+  color: var(--color-primary);
+  font-size: var(--text-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.welcome-feature-title {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 600;
+  color: var(--color-text);
+  line-height: 1.3;
+}
+
+.welcome-feature-desc {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.6;
+  color: var(--color-text-muted);
+  flex: 1;
+}
+
+.welcome-tag-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: var(--space-2);
+}
+
+.welcome-tag-chip {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--color-text-muted);
+  background-color: var(--color-bg);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-full);
+  padding: 2px 10px;
+}
+
+@media (max-width: 899px) {
+  .welcome-features-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-4);
+  }
+
+  .welcome-shell {
+    padding: var(--space-4) 0 var(--space-8);
+    gap: var(--space-8);
+  }
+
+  .welcome-btn-primary,
+  .welcome-btn-secondary {
+    width: 100%;
+  }
+}
+
+/* ============================================================
+   Option 1: Split-Screen Enterprise Auth (/login & /signup)
+   ============================================================ */
+.auth-split-shell {
+  min-height: 100vh;
+  width: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  background-color: var(--color-surface);
+}
+
+.auth-split-left {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  padding: var(--space-8) var(--space-12);
+  background-color: var(--color-surface);
+}
+
+.auth-split-top {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.auth-split-body {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-8) 0;
+}
+
+.auth-split-form-box {
+  width: 100%;
+  max-width: 400px;
 }
 
 .auth-header {
-  margin-bottom: var(--space-5);
+  margin-bottom: var(--space-6);
 }
 
 .auth-kicker {
   display: inline-block;
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--color-primary);
   background-color: var(--color-primary-tint);
-  padding: 3px var(--space-2);
+  padding: 4px 10px;
   border-radius: var(--radius-full);
-  margin-bottom: var(--space-2);
+  margin-bottom: var(--space-3);
 }
 
 .auth-title {
-  margin: 0 0 var(--space-1);
+  margin: 0 0 var(--space-2);
   font-size: var(--text-xl);
   font-weight: 700;
   color: var(--color-text);
   line-height: var(--leading-tight);
+  letter-spacing: -0.02em;
 }
 
 .auth-subtitle {
   margin: 0;
   font-size: var(--text-sm);
   color: var(--color-text-muted);
-  line-height: var(--leading-normal);
+  line-height: 1.55;
 }
 
 .auth-form {
@@ -1808,7 +2032,45 @@ select:focus-visible,
 .auth-field {
   display: flex;
   flex-direction: column;
-  gap: var(--space-1);
+  gap: 6px;
+}
+
+.password-input-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-input-padded {
+  padding-right: 44px;
+}
+
+.password-toggle-btn {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  transition: color var(--transition-fast), background-color var(--transition-fast);
+}
+
+.password-toggle-btn:hover:not(:disabled) {
+  color: var(--color-text);
+  background-color: var(--color-bg);
+}
+
+.password-toggle-btn:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 1px;
 }
 
 .auth-hint {
@@ -1816,8 +2078,12 @@ select:focus-visible,
   color: var(--color-text-muted);
 }
 
+.auth-submit-row {
+  margin-top: var(--space-2);
+}
+
 .auth-footer {
-  margin-top: var(--space-5);
+  margin-top: var(--space-6);
   padding-top: var(--space-4);
   border-top: 1px solid var(--color-border);
   text-align: center;
@@ -1833,4 +2099,141 @@ select:focus-visible,
 
 .auth-link:hover {
   text-decoration: underline;
+}
+
+.auth-security-note {
+  margin: var(--space-3) 0 0;
+  text-align: center;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+/* Right Column: Forest Green Enterprise Visual Showcase */
+.auth-split-right {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-12);
+  background-color: #206542;
+  background-image:
+    radial-gradient(circle at 80% 20%, rgba(179, 192, 62, 0.16) 0%, transparent 45%),
+    linear-gradient(to right, rgba(255, 255, 255, 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.06) 1px, transparent 1px);
+  background-size: auto, 36px 36px, 36px 36px;
+  color: #ffffff;
+  overflow: hidden;
+}
+
+.auth-showcase-inner {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-8);
+}
+
+.auth-preview-card {
+  background-color: #ffffff;
+  color: var(--color-text);
+  border-radius: var(--radius-lg);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow: 0 20px 40px rgba(15, 23, 42, 0.22);
+  padding: var(--space-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.auth-preview-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.auth-preview-label {
+  font-size: var(--text-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.auth-preview-badge {
+  display: inline-flex;
+  align-items: center;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-success);
+  background-color: var(--color-success-bg);
+  border: 1px solid #bbf7d0;
+  border-radius: var(--radius-full);
+  padding: 3px 10px;
+}
+
+.auth-preview-metric {
+  font-size: 38px;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--color-primary);
+  letter-spacing: -0.02em;
+}
+
+.auth-preview-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.auth-preview-chip {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--color-primary);
+  background-color: var(--color-primary-tint);
+  border: 1px solid #bbf7d0;
+  border-radius: var(--radius-full);
+  padding: 4px 10px;
+}
+
+.auth-showcase-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.auth-showcase-title {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+}
+
+.auth-showcase-subtext {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.65;
+  color: #d1fae5;
+}
+
+@media (max-width: 899px) {
+  .auth-split-shell {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .auth-split-left {
+    padding: var(--space-6) 20px;
+  }
+
+  .auth-split-body {
+    padding: var(--space-6) 0;
+  }
+
+  .auth-split-right {
+    display: none;
+  }
 }

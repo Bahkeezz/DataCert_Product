@@ -12,6 +12,13 @@ const NAV_ITEMS = [
   { href: "/history", label: "History" },
 ];
 
+const PROTECTED_PREFIXES = [
+  "/dqa-score",
+  "/form-checker",
+  "/clearance",
+  "/history",
+];
+
 export default function Navbar() {
   const pathname = usePathname() || "/";
   const [user, setUser] = useState(null);
@@ -21,8 +28,16 @@ export default function Navbar() {
   const isAuthRoute =
     pathname.startsWith("/login") || pathname.startsWith("/signup");
   const isApprovalRoute = pathname.startsWith("/approval");
+  const isProtectedRoute = PROTECTED_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
+  );
 
   useEffect(() => {
+    if (isAuthRoute) {
+      setIsLoaded(true);
+      return;
+    }
+
     let cancelled = false;
 
     async function loadSession() {
@@ -34,7 +49,7 @@ export default function Navbar() {
             setUser(data.user || null);
           } else {
             setUser(null);
-            if (res.status === 401 && !isAuthRoute && !isApprovalRoute) {
+            if (res.status === 401 && isProtectedRoute) {
               window.location.assign("/login");
               return;
             }
@@ -55,23 +70,28 @@ export default function Navbar() {
     return () => {
       cancelled = true;
     };
-  }, [pathname, isAuthRoute, isApprovalRoute]);
+  }, [pathname, isAuthRoute, isProtectedRoute]);
+
+  if (isAuthRoute) {
+    return null;
+  }
 
   async function handleSignOut() {
     setIsSigningOut(true);
     try {
       await fetch("/api/auth/logout", { method: "POST" });
     } finally {
-      window.location.assign("/login");
+      window.location.assign("/");
     }
   }
 
-  const showWorkspaceNav = !isAuthRoute && (!isApprovalRoute || Boolean(user));
+  const showWorkspaceNav =
+    isProtectedRoute || (!isApprovalRoute && Boolean(user));
 
   return (
     <header className="site-topbar no-print">
       <div className="topbar-inner">
-        <Link href={user ? "/" : "/login"} className="brand-link">
+        <Link href="/" className="brand-link">
           <img src="/logo.svg" alt="DataCert" className="brand-logo" />
         </Link>
 
@@ -121,16 +141,12 @@ export default function Navbar() {
             </>
           ) : isLoaded ? (
             <>
-              {!pathname.startsWith("/login") && (
-                <Link href="/login" className="btn-nav-outline">
-                  Sign In
-                </Link>
-              )}
-              {!pathname.startsWith("/signup") && (
-                <Link href="/signup" className="btn-nav-primary">
-                  Sign Up
-                </Link>
-              )}
+              <Link href="/login" className="btn-nav-outline">
+                Sign In
+              </Link>
+              <Link href="/signup" className="btn-nav-primary">
+                Get Started
+              </Link>
             </>
           ) : null}
         </div>

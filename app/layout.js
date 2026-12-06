@@ -1,5 +1,6 @@
 import "./globals.css";
 import Navbar from "../components/Navbar";
+import PageContainer from "../components/PageContainer";
 
 export const metadata = {
   title: "DataCert | Survey Data Quality Assurance",
@@ -15,7 +16,7 @@ export default function RootLayout({ children }) {
           Skip to main content
         </a>
         <Navbar />
-        <div className="page-container">{children}</div>
+        <PageContainer>{children}</PageContainer>
       </body>
     </html>
   );

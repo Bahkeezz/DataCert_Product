@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import AuthSplitShell, { PasswordField } from "../../components/AuthSplitShell";
 
 function sanitizeNextPath(raw) {
   if (!raw || typeof raw !== "string") return "/";
@@ -70,60 +70,50 @@ export default function LoginPage() {
       : "/signup";
 
   return (
-    <main className="auth-shell">
-      <section className="auth-card" aria-labelledby="login-heading">
-        <div className="auth-header">
-          <span className="auth-kicker">Extension Africa DataCert</span>
-          <h1 id="login-heading" className="auth-title">
-            Sign in to your workspace
-          </h1>
-          <p className="auth-subtitle">
-            Access your saved DQA audits, agent clearance workflows, and form
-            checks.
-          </p>
+    <AuthSplitShell
+      kicker="Extension Africa DataCert"
+      headingId="login-heading"
+      title="Sign in to your workspace"
+      subtitle="Access your saved DQA audits, agent clearance workflows, and form checks."
+      footerPrompt="New to DataCert?"
+      footerLinkText="Create an account"
+      footerLinkHref={signupHref}
+    >
+      <form className="auth-form" onSubmit={handleSubmit} noValidate>
+        {errorMessage && (
+          <div className="inline-error-alert" role="alert">
+            <span>{errorMessage}</span>
+          </div>
+        )}
+
+        <div className="auth-field">
+          <label htmlFor="login-email" className="field-label">
+            Email Address
+          </label>
+          <input
+            id="login-email"
+            type="email"
+            className="saas-input"
+            placeholder="name@extensionafrica.org"
+            autoComplete="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            disabled={isSubmitting}
+            required
+          />
         </div>
 
-        <form className="auth-form" onSubmit={handleSubmit} noValidate>
-          {errorMessage && (
-            <div className="inline-error-alert" role="alert">
-              <span>{errorMessage}</span>
-            </div>
-          )}
+        <PasswordField
+          id="login-password"
+          label="Password"
+          placeholder="Enter your password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+          disabled={isSubmitting}
+        />
 
-          <div className="auth-field">
-            <label htmlFor="login-email" className="field-label">
-              Email Address
-            </label>
-            <input
-              id="login-email"
-              type="email"
-              className="saas-input"
-              placeholder="name@extensionafrica.org"
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              disabled={isSubmitting}
-              required
-            />
-          </div>
-
-          <div className="auth-field">
-            <label htmlFor="login-password" className="field-label">
-              Password
-            </label>
-            <input
-              id="login-password"
-              type="password"
-              className="saas-input"
-              placeholder="Enter your password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              disabled={isSubmitting}
-              required
-            />
-          </div>
-
+        <div className="auth-submit-row">
           <button
             type="submit"
             className="btn-primary-cta"
@@ -132,15 +122,8 @@ export default function LoginPage() {
             {isSubmitting && <span className="spinner" aria-hidden="true" />}
             <span>{isSubmitting ? "Signing in..." : "Sign In"}</span>
           </button>
-        </form>
-
-        <div className="auth-footer">
-          <span>New to DataCert? </span>
-          <Link href={signupHref} className="auth-link">
-            Create an account
-          </Link>
         </div>
-      </section>
-    </main>
+      </form>
+    </AuthSplitShell>
   );
 }

@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "./lib/session-token";
 
 const PROTECTED_PATHS = [
-  "/",
   "/dqa-score",
   "/form-checker",
   "/clearance",
