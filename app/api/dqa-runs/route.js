@@ -93,9 +93,24 @@ export async function GET(request) {
       );
     }
 
+    // The list leaves out the map points; the open check is loaded in full below.
     const recentRuns = await sql`
       SELECT
-      *
+        id,
+        project_name,
+        check_purpose,
+        source_type,
+        source_platform,
+        scoring_mode,
+        unique_key_field,
+        (column_mapping - 'field_points' - 'row_areas' - 'cleanup') AS column_mapping,
+        agent_summaries,
+        total_rows,
+        clean_rows,
+        flagged_rows_count,
+        readiness_score,
+        gate_status,
+        created_at
       FROM dqa_runs
       WHERE user_id = ${user.id}::uuid
       ORDER BY created_at DESC
@@ -112,9 +127,13 @@ export async function GET(request) {
       });
     }
 
-    const activeRun =
-      (requestedRunId && recentRuns.find((r) => r.id === requestedRunId)) ||
-      recentRuns[0];
+    const activeId =
+      (requestedRunId && recentRuns.find((r) => r.id === requestedRunId)?.id) ||
+      recentRuns[0].id;
+    const activeRows = await sql`
+      SELECT * FROM dqa_runs WHERE id = ${activeId}::uuid AND user_id = ${user.id}::uuid LIMIT 1
+    `;
+    const activeRun = activeRows[0];
 
     const [dimensions, flaggedRows] = await Promise.all([
       sql`
@@ -351,6 +370,13 @@ export async function POST(request) {
       mappingOverrides,
       templateName: String(formData.get("templateName") || "").trim(),
       passMark: Number(formData.get("passMark")) === 98 ? 98 : 95,
+      minInterviewSeconds:
+        Number(formData.get("minInterviewMinutes")) > 0
+          ? Math.round(Number(formData.get("minInterviewMinutes")) * 60)
+          : null,
+      fallbackCountries: Array.isArray(mappingOverrides.fallback_countries)
+        ? mappingOverrides.fallback_countries
+        : [],
     });
 
     let insertedRuns;
@@ -578,7 +604,7 @@ export async function POST(request) {
         source_platform,
         scoring_mode,
         unique_key_field,
-        column_mapping,
+        (column_mapping - 'field_points' - 'row_areas' - 'cleanup') AS column_mapping,
         agent_summaries,
         total_rows,
         clean_rows,

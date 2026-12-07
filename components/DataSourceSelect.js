@@ -55,7 +55,7 @@ export default function DataSourceSelect({ value, onChange, id, labelId }) {
   const listRef = useRef(null);
   const listId = useId();
 
-  const selected = DATA_SOURCES.find((s) => s.value === value) || DATA_SOURCES[0];
+  const selected = DATA_SOURCES.find((s) => s.value === value) || null;
 
   useEffect(() => {
     if (!open) return;
@@ -119,8 +119,14 @@ export default function DataSourceSelect({ value, onChange, id, labelId }) {
           }
         }}
       >
-        <SourceMark source={selected} />
-        <span className="ds-trigger-label">{selected.label}</span>
+        {selected ? (
+          <>
+            <SourceMark source={selected} />
+            <span className="ds-trigger-label">{selected.label}</span>
+          </>
+        ) : (
+          <span className="ds-trigger-label ds-placeholder">Select a data source</span>
+        )}
         <svg
           className="ds-caret"
           width="14"

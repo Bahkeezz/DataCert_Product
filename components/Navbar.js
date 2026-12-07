@@ -36,7 +36,7 @@ export default function Navbar({
                 Sign in
               </Link>
               <Link href="/signup" className="btn-nav-primary">
-                Get started free
+                Get started
               </Link>
             </>
           ) : null}

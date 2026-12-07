@@ -88,7 +88,7 @@ export default function SignupPage() {
 
   return (
     <AuthSplitShell
-      kicker="Get started free"
+      kicker="Get started"
       headingId="signup-heading"
       title="Create your DataCert account"
       subtitle="Set up your private workspace in under a minute."

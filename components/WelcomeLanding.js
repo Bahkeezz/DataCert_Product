@@ -57,7 +57,7 @@ export default function WelcomeLanding() {
 
           <div className="welcome-actions">
             <Link href="/signup" className="welcome-btn-primary">
-              Get started free
+              Get started
               <span aria-hidden="true">→</span>
             </Link>
             <Link href="/login" className="welcome-btn-secondary">

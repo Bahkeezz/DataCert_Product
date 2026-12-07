@@ -8,7 +8,7 @@ import {
   parseJsonBody,
   validateUploadedFile,
 } from "../../../lib/api-guards";
-import { evaluateDatasetDqa } from "../../../lib/dqa-engine";
+import { evaluateDatasetDqa, savedRunOptions } from "../../../lib/dqa-engine";
 import {
   loadClearancePayload,
   recalculateRunState,
@@ -114,6 +114,7 @@ export async function POST(request) {
         scoringMode: run.scoring_mode || "equal",
         uniqueKey: uniqueKeyCol,
         mappingOverrides: run.column_mapping || {},
+        ...savedRunOptions(run.column_mapping || {}),
       });
 
       if (check.flaggedRows.length > 0) {

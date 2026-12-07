@@ -11,6 +11,7 @@ import {
   formatDateTime,
   groupFlagsByDimension,
 } from "../../lib/report-utils";
+import { agentStatus } from "../../lib/agent-status";
 
 const STAGE_TABS = [
   { key: "me_review", label: "M&E Officer" },
@@ -46,19 +47,16 @@ function classifyTabAgent(agent, allFlags, thresholdPct) {
       ? agent.resolved_count
       : resolvedFlags.length;
 
-  let tabBucket = "pending_review";
-  let badgeKey = "pending_review";
-
-  if (openCount === 0 && scorePct >= thresholdPct) {
-    tabBucket = "cleared";
-    badgeKey = resolvedCount > 0 ? "cleared_exception" : "cleared";
-  } else if (hasIntegrity || scorePct < 80) {
-    tabBucket = "return_to_field";
-    badgeKey = "return_to_field";
-  } else {
-    tabBucket = "pending_review";
-    badgeKey = "pending_review";
-  }
+  const status = agentStatus({
+    scorePct,
+    openCount,
+    hasIntegrity,
+    passMark: thresholdPct,
+  });
+  const tabBucket =
+    status === "ready" ? "cleared" : status === "back" ? "return_to_field" : "pending_review";
+  const badgeKey =
+    status === "ready" && resolvedCount > 0 ? "cleared_exception" : tabBucket;
 
   return {
     ...agent,
@@ -230,11 +228,12 @@ export default function ClearanceReportPage() {
     );
   }
 
-  function downloadAllAgentsCsv() {
+  function downloadAllAgentsCsv(list = classifiedAgents) {
+    const suffix = statusFilter === "all" ? "" : `-${statusFilter.replace(/_/g, "-")}`;
     downloadCsv(
-      `agents-${runSlug()}.csv`,
+      `agents${suffix}-${runSlug()}.csv`,
       ["Agent ID", "Agent Name", "Phone / Email", "Rows passed", "Total rows", "Score (%)", "Open issues", "Status"],
-      classifiedAgents.map((ag) => [
+      list.map((ag) => [
         ag.agent_id,
         ag.agent_name || "Unlisted",
         ag.agent_contact || "",
@@ -692,27 +691,35 @@ export default function ClearanceReportPage() {
       {/* M&E Officer view */}
       {stageTab === "me_review" && (
         <div className="workspace-stack">
-          <div className="status-cards no-print" role="group" aria-label="Filter agents by status">
-            {STATUS_TABS.map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                className={`status-card status-card-${t.key} ${
-                  statusFilter === t.key ? "status-card-active" : ""
-                }`}
-                aria-pressed={statusFilter === t.key}
-                onClick={() => setStatusFilter(t.key)}
-              >
-                <span className="status-card-label">
-                  {t.key !== "all" && <span className="status-dot" aria-hidden="true" />}
-                  {t.label}
-                </span>
-                <span className="status-card-count tabular-nums">{tabCounts[t.key]}</span>
-              </button>
-            ))}
-          </div>
-
           <section className="saas-card roster-card no-print" aria-label="Agents">
+            <div className="slicer-row">
+              <span className="slicer-label" id="status-slicer-label">
+                Status
+              </span>
+              <div
+                className="slicer"
+                role="radiogroup"
+                aria-labelledby="status-slicer-label"
+              >
+                {STATUS_TABS.map((t) => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={statusFilter === t.key}
+                    className={`slicer-option slicer-${t.key} ${
+                      statusFilter === t.key ? "slicer-option-active" : ""
+                    }`}
+                    onClick={() => setStatusFilter(t.key)}
+                  >
+                    {t.key !== "all" && <span className="status-dot" aria-hidden="true" />}
+                    <span>{t.label}</span>
+                    <span className="slicer-count tabular-nums">{tabCounts[t.key]}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
             <div className="roster-toolbar">
               <div className="roster-search">
                 <svg
@@ -757,9 +764,12 @@ export default function ClearanceReportPage() {
                     onSelect: () => downloadClearedCsv(),
                   },
                   {
-                    label: "Download all agents CSV",
+                    label:
+                      statusFilter === "all"
+                        ? "Download all agents CSV"
+                        : `Download "${STATUS_TABS.find((t) => t.key === statusFilter)?.label}" CSV`,
                     icon: "csv",
-                    onSelect: () => downloadAllAgentsCsv(),
+                    onSelect: () => downloadAllAgentsCsv(filteredAgents),
                   },
                 ]}
               />
@@ -783,7 +793,9 @@ export default function ClearanceReportPage() {
                   {filteredAgents.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="empty-table-cell">
-                        No agents match.
+                        {searchQuery.trim()
+                          ? "No agents match your search."
+                          : "No agents in this group."}
                       </td>
                     </tr>
                   ) : (

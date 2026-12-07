@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { loadAuditDraft, saveAuditDraft } from "../lib/draft-storage";
 import DataSourceSelect from "./DataSourceSelect";
+import { autoMinInterviewSeconds } from "../lib/field-behaviour";
 
 const ATHENA_REGIONS = [
   { value: "us-east-1", label: "US East (N. Virginia) - us-east-1" },
@@ -273,6 +274,27 @@ function autoDetectMapping(columns) {
         "fba_email",
         "enumerator_email",
       ]),
+      country_column: findMatch(["country", "country_name", "nation"]),
+      state_column: findMatch([
+        "state",
+        "state_name",
+        "county",
+        "county_name",
+        "region",
+        "province",
+        "admin1",
+      ]),
+      lga_column: findMatch([
+        "lga",
+        "lga_name",
+        "local_government",
+        "local_government_area",
+        "sub_county",
+        "subcounty",
+        "sub_county_name",
+        "district",
+        "admin2",
+      ]),
     },
   };
 }
@@ -289,13 +311,22 @@ const EMPTY_MAPPING = {
   agent_id_column: "__none__",
   agent_name_column: "__none__",
   agent_contact_column: "__none__",
+  country_column: "__none__",
+  state_column: "__none__",
+  lga_column: "__none__",
+  fallback_countries: [],
 };
+
+const COUNTRY_CHOICES = [
+  { code: "NG", name: "Nigeria" },
+  { code: "KE", name: "Kenya" },
+];
 
 export default function UploadWorkspace() {
   const router = useRouter();
 
-  const [sourceCategory, setSourceCategory] = useState("forms");
-  const [sourcePlatform, setSourcePlatform] = useState("kobotoolbox_api");
+  const [sourceCategory, setSourceCategory] = useState("");
+  const [sourcePlatform, setSourcePlatform] = useState("");
 
   // Local CSV/Excel upload state
   const [selectedFile, setSelectedFile] = useState(null);
@@ -313,6 +344,7 @@ export default function UploadWorkspace() {
   const [checkPurpose, setCheckPurpose] = useState("field_survey");
   const [scoringMode, setScoringMode] = useState("weighted");
   const [passMark, setPassMark] = useState(95);
+  const [minInterviewMinutes, setMinInterviewMinutes] = useState(""); // blank = automatic
 
   const [savedMappings, setSavedMappings] = useState([]);
   const [selectedSavedTemplate, setSelectedSavedTemplate] = useState("");
@@ -371,6 +403,8 @@ export default function UploadWorkspace() {
       : athenaRegionPreset;
 
   const hasDetectedHeaders = detectedColumns.length > 0;
+  const autoMinInterviewMinutes =
+    Math.round((autoMinInterviewSeconds(detectedColumns) / 60) * 10) / 10;
   const canOpenStep2 =
     hasDetectedHeaders &&
     !isInspectingFile &&
@@ -423,6 +457,7 @@ export default function UploadWorkspace() {
           setCheckPurpose(draft.checkPurpose || "field_survey");
           setScoringMode(draft.scoringMode || "weighted");
           setPassMark(Number(draft.passMark) === 98 ? 98 : 95);
+          setMinInterviewMinutes(draft.minInterviewMinutes || "");
           setEntityScope(draft.entityScope || "field_survey_both");
           setWorksheetNames(draft.worksheetNames || []);
           setSelectedSheet(draft.selectedSheet || "");
@@ -637,6 +672,12 @@ export default function UploadWorkspace() {
       agent_id_column: hasHeader(m.agent_id_column) || "__none__",
       agent_name_column: hasHeader(m.agent_name_column) || "__none__",
       agent_contact_column: hasHeader(m.agent_contact_column) || "__none__",
+      country_column: hasHeader(m.country_column) || "__none__",
+      state_column: hasHeader(m.state_column) || "__none__",
+      lga_column: hasHeader(m.lga_column) || "__none__",
+      fallback_countries: Array.isArray(m.fallback_countries)
+        ? m.fallback_countries
+        : prev.fallback_countries || [],
     }));
   }
 
@@ -989,6 +1030,7 @@ export default function UploadWorkspace() {
         checkPurpose,
         scoringMode,
         passMark,
+        minInterviewMinutes,
         entityScope,
         worksheetNames,
         selectedSheet: activeSheetToSave,
@@ -1011,6 +1053,9 @@ export default function UploadWorkspace() {
       formData.append("checkPurpose", checkPurpose);
       formData.append("scoringMode", scoringMode);
       formData.append("passMark", String(passMark));
+      if (Number(minInterviewMinutes) > 0) {
+        formData.append("minInterviewMinutes", String(minInterviewMinutes));
+      }
       formData.append("entityScope", entityScope);
       formData.append("uniqueKey", columnMapping.unique_key_column);
       formData.append("columnMapping", JSON.stringify(effectiveMapping));
@@ -1123,6 +1168,9 @@ export default function UploadWorkspace() {
           ["Agent Contact", columnMapping.agent_contact_column],
         ]
       : []),
+    ["Country", columnMapping.country_column],
+    ["State / County", columnMapping.state_column],
+    ["LGA / Sub-county", columnMapping.lga_column],
   ].filter(([, col]) => col && col !== "__none__");
 
   return (
@@ -2153,6 +2201,65 @@ export default function UploadWorkspace() {
                       </>
                     )}
 
+                    <div className="map-section-label">Location</div>
+                    {[
+                      ["map-country", "Country", "country_column"],
+                      ["map-state", "State / County", "state_column"],
+                      ["map-lga", "LGA / Sub-county", "lga_column"],
+                    ].map(([id, label, key]) => (
+                      <div className="field-group" key={key}>
+                        <label htmlFor={id} className="field-label">
+                          {label}
+                        </label>
+                        <select
+                          id={id}
+                          className="saas-select"
+                          value={columnMapping[key] || "__none__"}
+                          onChange={(e) =>
+                            setColumnMapping((p) => ({ ...p, [key]: e.target.value }))
+                          }
+                        >
+                          <option value="__none__">Not in my data</option>
+                          {detectedColumns.map((col) => (
+                            <option key={col} value={col}>
+                              {col}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    ))}
+                    {(columnMapping.country_column || "__none__") === "__none__" && (
+                      <fieldset className="field-group country-pick">
+                        <legend className="field-label">Countries in this data</legend>
+                        <div className="country-pick-row">
+                          {COUNTRY_CHOICES.map((c) => {
+                            const list = columnMapping.fallback_countries || [];
+                            const on = list.includes(c.code);
+                            return (
+                              <label key={c.code} className={`check-chip ${on ? "check-chip-on" : ""}`}>
+                                <input
+                                  type="checkbox"
+                                  checked={on}
+                                  onChange={() =>
+                                    setColumnMapping((p) => {
+                                      const cur = p.fallback_countries || [];
+                                      return {
+                                        ...p,
+                                        fallback_countries: on
+                                          ? cur.filter((x) => x !== c.code)
+                                          : [...cur, c.code],
+                                      };
+                                    })
+                                  }
+                                />
+                                {c.name}
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </fieldset>
+                    )}
+
                     <div className="field-group">
                       <label htmlFor="save-template-name" className="field-label">
                         Save these matches for next time (optional)
@@ -2245,6 +2352,27 @@ export default function UploadWorkspace() {
                         <option value={98}>98% (strict)</option>
                       </select>
                     </div>
+                    {checkPurpose === "field_survey" && (
+                      <div className="review-stat-item">
+                        <label htmlFor="min-interview-input" className="review-stat-label">
+                          Shortest allowed interview
+                        </label>
+                        <div className="input-suffix-wrap">
+                          <input
+                            id="min-interview-input"
+                            type="number"
+                            min="1"
+                            step="0.5"
+                            inputMode="decimal"
+                            className="saas-input"
+                            placeholder={`Auto (${autoMinInterviewMinutes} min)`}
+                            value={minInterviewMinutes}
+                            onChange={(e) => setMinInterviewMinutes(e.target.value)}
+                          />
+                          <span className="input-suffix">min</span>
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="review-mapped-list">

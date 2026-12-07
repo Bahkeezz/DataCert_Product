@@ -1,8 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import ExportMenu from "../../components/ExportMenu";
 import RefreshButton from "../../components/RefreshButton";
+import CleanupGuide from "../../components/CleanupGuide";
+import InsightsView from "../../components/InsightsView";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   buildAgentErrorMessage,
@@ -13,6 +16,34 @@ import {
 } from "../../lib/report-utils";
 
 const PAGE_SIZE = 25;
+
+function fmtSeconds(totalSeconds) {
+  if (totalSeconds === null || totalSeconds === undefined) return "–";
+  const secs = Math.max(0, Math.round(Number(totalSeconds) || 0));
+  if (secs < 60) return `${secs}s`;
+  const m = Math.floor(secs / 60);
+  const r = secs % 60;
+  return r ? `${m}m ${r}s` : `${m} min`;
+}
+
+// Leaflet needs the browser, so the map loads on the client only
+const FieldMap = dynamic(() => import("../../components/FieldMap"), {
+  ssr: false,
+  loading: () => <section className="saas-card field-map-loading">Loading map…</section>,
+});
+
+const TIMING_COLUMNS = [
+  { key: "too_fast", label: "Too fast" },
+  { key: "back_to_back", label: "Back-to-back" },
+  { key: "overlaps", label: "Overlapping" },
+  { key: "odd_hours", label: "Odd hours" },
+];
+
+const LOCATION_COLUMNS = [
+  { key: "same_spot", label: "Same spot" },
+  { key: "impossible_travel", label: "Impossible travel" },
+  { key: "duplicate_coords", label: "Copied GPS" },
+];
 
 export default function DqaScoreDashboardPage() {
   const [activeRun, setActiveRun] = useState(null);
@@ -86,6 +117,42 @@ export default function DqaScoreDashboardPage() {
   );
 
   const hasMappedAgents = agents.length > 0;
+  const [showOnlyWarnings, setShowOnlyWarnings] = useState(true);
+  const fieldSummary = activeRun?.column_mapping?.field_behaviour;
+  const hasFieldBehaviour = Boolean(fieldSummary?.available);
+  // Checks run before the location update only have timing numbers
+  const hasTiming = hasFieldBehaviour && fieldSummary.has_timing !== false;
+  const hasLocation = hasFieldBehaviour && Boolean(fieldSummary.has_location);
+  const BEHAVIOUR_COLUMNS = [
+    ...(hasTiming ? TIMING_COLUMNS : []),
+    ...(hasLocation ? LOCATION_COLUMNS : []),
+  ];
+  const cleanupSummary = activeRun?.column_mapping?.cleanup || null;
+  const cleanupCount = Array.isArray(cleanupSummary?.columns)
+    ? cleanupSummary.columns.reduce((n, c) => n + c.items.length, 0)
+    : 0;
+  const hasAreas =
+    Array.isArray(activeRun?.column_mapping?.areas) && activeRun.column_mapping.areas.length > 0;
+  const fieldPoints = Array.isArray(activeRun?.column_mapping?.field_points)
+    ? activeRun.column_mapping.field_points
+    : [];
+  const behaviourWarnings = hasFieldBehaviour
+    ? BEHAVIOUR_COLUMNS.reduce((n, c) => n + Number(fieldSummary[c.key] || 0), 0)
+    : 0;
+  const behaviourAgents = useMemo(() => {
+    const list = agents
+      .filter((a) => a.field_behaviour)
+      .map((a) => ({
+        ...a,
+        warning_total: BEHAVIOUR_COLUMNS.reduce(
+          (n, c) => n + Number(a.field_behaviour[c.key] || 0),
+          0
+        ),
+      }))
+      .sort((a, b) => b.warning_total - a.warning_total);
+    return showOnlyWarnings ? list.filter((a) => a.warning_total > 0) : list;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [agents, showOnlyWarnings, hasTiming, hasLocation]);
   const openFlags = useMemo(
     () => flaggedRows.filter((f) => f.resolution_status === "open"),
     [flaggedRows]
@@ -495,9 +562,23 @@ export default function DqaScoreDashboardPage() {
             </div>
           </div>
 
-          <span className="gate-badge gate-muted tabular-nums">
-            Pass mark: {greenThreshold}%
-          </span>
+          <div className="hero-side">
+            {cleanupSummary && (
+              <button
+                type="button"
+                className="clean-mini no-print"
+                onClick={() => setActiveSubTab("cleanup")}
+              >
+                <span>Cleaning needed</span>
+                <strong className="tabular-nums">
+                  {Number(cleanupSummary.pct_rows || 0).toFixed(1)}% of rows
+                </strong>
+              </button>
+            )}
+            <span className="gate-badge gate-muted tabular-nums">
+              Pass mark: {greenThreshold}%
+            </span>
+          </div>
         </div>
 
         <div className="hero-stats-row">
@@ -594,6 +675,49 @@ export default function DqaScoreDashboardPage() {
               {hasMappedAgents ? clearedAgentsList.length : activeRun.clean_rows}
             </span>
           </button>
+        {hasFieldBehaviour && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSubTab === "field_behaviour"}
+            className={`clearance-tab ${
+              activeSubTab === "field_behaviour" ? "clearance-tab-active" : ""
+            }`}
+            onClick={() => setActiveSubTab("field_behaviour")}
+          >
+            <span>Field behaviour</span>
+            {behaviourWarnings > 0 && (
+              <span className="tab-count tab-count-warn tabular-nums">
+                {behaviourWarnings}
+              </span>
+            )}
+          </button>
+        )}
+        {hasAreas && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSubTab === "insights"}
+            className={`clearance-tab ${activeSubTab === "insights" ? "clearance-tab-active" : ""}`}
+            onClick={() => setActiveSubTab("insights")}
+          >
+            <span>Insights</span>
+          </button>
+        )}
+        {cleanupSummary && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeSubTab === "cleanup"}
+            className={`clearance-tab ${activeSubTab === "cleanup" ? "clearance-tab-active" : ""}`}
+            onClick={() => setActiveSubTab("cleanup")}
+          >
+            <span>Clean-up guide</span>
+            {cleanupCount > 0 && (
+              <span className="tab-count tab-count-warn tabular-nums">{cleanupCount}</span>
+            )}
+          </button>
+        )}
         </div>
 
         {hasMappedAgents && (
@@ -606,6 +730,208 @@ export default function DqaScoreDashboardPage() {
           </Link>
         )}
       </nav>
+
+      {activeSubTab === "insights" && hasAreas && (
+        <section className="no-print" aria-label="Insights">
+          <InsightsView
+            run={activeRun}
+            agents={agents}
+            flaggedRows={flaggedRows}
+            dimensions={dimensions}
+            passMark={greenThreshold}
+          />
+        </section>
+      )}
+
+      {activeSubTab === "cleanup" && cleanupSummary && (
+        <section className="no-print" aria-label="Clean-up guide">
+          <CleanupGuide
+            run={activeRun}
+            onApplied={(data) => {
+              setErrorMessage("");
+              setFeedbackMsg(data.message || "Fixes applied.");
+              loadRun(activeRun.id);
+            }}
+            onError={(msg) => setErrorMessage(msg)}
+          />
+        </section>
+      )}
+
+      {/* Field behaviour: speed and timing of interviews */}
+      {activeSubTab === "field_behaviour" && hasFieldBehaviour && (
+        <section className="workspace-stack no-print" aria-label="Field behaviour">
+          <div className="fb-stats">
+            {hasTiming && (
+              <div className="fb-stat">
+                <span className="fb-stat-label">Typical interview</span>
+                <strong className="fb-stat-value tabular-nums">
+                  {fmtSeconds(fieldSummary.median_seconds)}
+                </strong>
+              </div>
+            )}
+            {BEHAVIOUR_COLUMNS.map((c) => (
+              <div
+                key={c.key}
+                className={`fb-stat ${Number(fieldSummary[c.key]) > 0 ? "fb-stat-warn" : ""}`}
+              >
+                <span className="fb-stat-label">{c.label}</span>
+                <strong className="fb-stat-value tabular-nums">
+                  {Number(fieldSummary[c.key] || 0)}
+                </strong>
+              </div>
+            ))}
+          </div>
+
+          <p className="fb-rule">
+            {hasTiming && (
+              <>
+            Shortest allowed interview:{" "}
+            <strong>{fmtSeconds(fieldSummary.min_seconds)}</strong>
+            {fieldSummary.min_source === "auto"
+              ? ` (${fieldSummary.question_count} questions × ${fieldSummary.seconds_per_question}s)`
+              : " (set at upload)"}
+            {" · "}Back-to-back: next interview within 30s{" · "}Field hours: 05:00 to 22:00
+            {!fieldSummary.has_start_end && (
+              <>
+                {" · "}
+                <span className="fb-note">
+                  No start and end times, so back-to-back, overlapping and travel can't be checked
+                </span>
+              </>
+            )}
+              </>
+            )}
+            {hasLocation && (
+              <>
+                {hasTiming && <br />}
+                Same spot: {fieldSummary.same_spot_share_pct}% or more of an agent's
+                interviews within {fieldSummary.same_spot_radius_m} m{" · "}Impossible
+                travel: faster than {fieldSummary.travel_max_kmh} km/h between interviews
+              </>
+            )}
+            {hasTiming && !hasLocation && (
+              <>
+                <br />
+                <span className="fb-note">
+                  No GPS column found, so there's no map or location checks
+                </span>
+              </>
+            )}
+          </p>
+
+          {fieldPoints.length > 0 && <FieldMap points={fieldPoints} agents={agents} />}
+
+          {hasMappedAgents ? (
+            <section className="saas-card roster-card">
+              <div className="roster-toolbar">
+                <h2 className="card-subheading" style={{ margin: 0 }}>
+                  Agents
+                </h2>
+                <label className="fb-toggle">
+                  <input
+                    type="checkbox"
+                    checked={showOnlyWarnings}
+                    onChange={(e) => setShowOnlyWarnings(e.target.checked)}
+                  />
+                  Only agents with warnings
+                </label>
+              </div>
+              <div className="table-scroll-wrap">
+                <table className="audit-table roster-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Agent</th>
+                      <th scope="col" className="num-col">Interviews</th>
+                      {hasTiming && (
+                        <th scope="col" className="num-col">Typical time</th>
+                      )}
+                      {BEHAVIOUR_COLUMNS.map((c) => (
+                        <th key={c.key} scope="col" className="num-col">
+                          {c.label}
+                        </th>
+                      ))}
+                      <th scope="col" className="actions-col">
+                        <span className="sr-only">Review</span>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {behaviourAgents.length === 0 ? (
+                      <tr>
+                        <td colSpan={(hasTiming ? 3 : 2) + BEHAVIOUR_COLUMNS.length + 1} className="empty-table-cell">
+                          {showOnlyWarnings
+                            ? "No timing warnings. Every agent looks normal."
+                            : "No timing data."}
+                        </td>
+                      </tr>
+                    ) : (
+                      behaviourAgents.map((a) => {
+                        const fb = a.field_behaviour;
+                        const tooFastShare =
+                          fb.interviews > 0 ? fb.too_fast / fb.interviews : 0;
+                        return (
+                          <tr key={a.agent_id}>
+                            <td>
+                              <span className="agent-id">{a.agent_id}</span>
+                              <span className="agent-sub">
+                                {a.agent_name || "Unlisted"}
+                                {a.agent_contact ? ` · ${a.agent_contact}` : ""}
+                              </span>
+                            </td>
+                            <td className="num-col tabular-nums">{fb.interviews}</td>
+                            {hasTiming && (
+                              <td
+                                className={`num-col tabular-nums ${
+                                  fb.median_seconds !== null &&
+                                  fb.median_seconds < fieldSummary.min_seconds
+                                    ? "fb-cell-hot"
+                                    : ""
+                                }`}
+                              >
+                                {fmtSeconds(fb.median_seconds)}
+                              </td>
+                            )}
+                            {BEHAVIOUR_COLUMNS.map((c) => (
+                              <td
+                                key={c.key}
+                                className={`num-col tabular-nums ${
+                                  Number(fb[c.key]) > 0 ? "fb-cell-warn" : "fb-cell-zero"
+                                } ${
+                                  (c.key === "too_fast" && tooFastShare >= 0.25) ||
+                                  (c.key === "same_spot" && Number(fb[c.key]) > 0) ||
+                                  (c.key === "impossible_travel" && Number(fb[c.key]) > 0)
+                                    ? "fb-cell-hot"
+                                    : ""
+                                }`}
+                              >
+                                {Number(fb[c.key] || 0)}
+                              </td>
+                            ))}
+                            <td className="actions-col">
+                              <Link
+                                href={`/clearance?runId=${activeRun.id}&agentId=${encodeURIComponent(a.agent_id)}`}
+                                className="neutral-btn row-actions-btn"
+                              >
+                                Review →
+                              </Link>
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          ) : (
+            <section className="saas-card">
+              <p className="page-tagline" style={{ margin: 0 }}>
+                Match an agent column to see these numbers per agent.
+              </p>
+            </section>
+          )}
+        </section>
+      )}
 
       {/* TAB 1: Overview & 6 Dimensions */}
       {activeSubTab === "overview" && (
