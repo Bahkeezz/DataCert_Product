@@ -5977,3 +5977,22 @@ body:has(.auth-split-shell) {
   .cg-count { grid-column: 2; text-align: left; }
   .cg-caret { grid-column: 3; grid-row: 1; }
 }
+
+/* ---------- Connect Zoho ---------- */
+.zoho-account {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+  font-size: 14px;
+  color: #475569;
+}
+.zoho-account strong {
+  color: #0f172a;
+  font-weight: 600;
+}
+.zoho-open {
+  justify-content: flex-end;
+  align-self: end;
+}

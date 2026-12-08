@@ -59,7 +59,7 @@ export async function POST(request, context) {
       );
     }
 
-    const source = await loadRunRows(run, { secrets: body });
+    const source = await loadRunRows(run, { secrets: body, userId: user.id });
     const result = evaluateRunRows(run, source);
     const { keptDecisions } = await saveRescoredRun(run, user.id, result, { touchSync: true });
 

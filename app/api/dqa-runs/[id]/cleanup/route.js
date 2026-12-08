@@ -121,6 +121,7 @@ export async function POST(request, context) {
     }
 
     const source = await loadRunRows(run, {
+      userId: user.id,
       file,
       secrets: {
         koboApiToken: form.get("koboApiToken"),

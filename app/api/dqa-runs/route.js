@@ -22,6 +22,7 @@ import {
   fetchLiveLinkDataset,
   LiveLinkError,
 } from "../../../lib/live-links";
+import { getZohoAccessToken } from "../../../lib/zoho-oauth";
 
 export const dynamic = "force-dynamic";
 
@@ -271,6 +272,7 @@ export async function POST(request) {
         url: liveUrl,
         apiToken: liveToken,
         sheetName,
+        getZohoToken: () => getZohoAccessToken(user.id),
       });
       rawHeaders = liveData.rawHeaders;
       dataRows = liveData.dataRows;

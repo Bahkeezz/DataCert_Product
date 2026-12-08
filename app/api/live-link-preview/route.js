@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getCurrentUser, unauthorizedResponse } from "../../../lib/auth";
 import { parseJsonBody } from "../../../lib/api-guards";
 import { fetchLiveLinkDataset, LiveLinkError } from "../../../lib/live-links";
+import { getZohoAccessToken } from "../../../lib/zoho-oauth";
 
 export const dynamic = "force-dynamic";
 
@@ -22,6 +23,7 @@ export async function POST(request) {
       url: body.url,
       apiToken: body.apiToken,
       sheetName: String(body.sheetName || "").trim(),
+      getZohoToken: () => getZohoAccessToken(user.id),
     });
 
     return NextResponse.json({

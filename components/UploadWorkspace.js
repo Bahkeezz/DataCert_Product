@@ -367,6 +367,12 @@ export default function UploadWorkspace() {
   const [livePreviewInfo, setLivePreviewInfo] = useState("");
   const [isFetchingLiveLink, setIsFetchingLiveLink] = useState(false);
 
+  // Connect Zoho (sign in once, then pick a sheet)
+  const [zoho, setZoho] = useState({ loaded: false, configured: false, connected: false, email: "" });
+  const [zohoBooks, setZohoBooks] = useState([]);
+  const [zohoBooksState, setZohoBooksState] = useState("idle"); // idle | loading | ready | error
+  const [zohoBook, setZohoBook] = useState("");
+
   // Amazon Athena Live Connector state (credentials stay in memory only)
   const [athenaRegionPreset, setAthenaRegionPreset] = useState("us-east-1");
   const [athenaCustomRegion, setAthenaCustomRegion] = useState("");
@@ -440,6 +446,20 @@ export default function UploadWorkspace() {
       }
 
       const params = new URLSearchParams(window.location.search);
+
+      // Back from Zoho sign-in
+      const zohoResult = params.get("zoho");
+      if (zohoResult && !cancelled) {
+        setSourcePlatform("zoho_sheet");
+        setSourceCategory(categoryFromPlatform("zoho_sheet"));
+        if (zohoResult === "denied") setErrorMessage("Zoho wasn't connected. You can try again.");
+        else if (zohoResult === "failed") setErrorMessage("We couldn't connect to Zoho. Try again.");
+        else if (zohoResult === "not_set_up") setErrorMessage("Zoho sign-in isn't set up on this server yet.");
+        params.delete("zoho");
+        const rest = params.toString();
+        window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}`);
+      }
+
       if (params.get("editDraft") === "1") {
         const draft = await loadAuditDraft();
         if (!cancelled && draft && draft.detectedColumns?.length > 0) {
@@ -496,6 +516,69 @@ export default function UploadWorkspace() {
       cancelled = true;
     };
   }, []);
+
+  // Zoho: is sign-in set up, and is this person connected?
+  useEffect(() => {
+    if (sourcePlatform !== "zoho_sheet" || zoho.loaded) return;
+    let cancelled = false;
+    fetch("/api/zoho", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (cancelled) return;
+        setZoho({
+          loaded: true,
+          configured: Boolean(d?.configured),
+          connected: Boolean(d?.connected),
+          email: d?.email || "",
+        });
+      })
+      .catch(() => !cancelled && setZoho((z) => ({ ...z, loaded: true })));
+    return () => {
+      cancelled = true;
+    };
+  }, [sourcePlatform, zoho.loaded]);
+
+  useEffect(() => {
+    if (!zoho.connected || zohoBooksState !== "idle") return;
+    setZohoBooksState("loading");
+    fetch("/api/zoho/workbooks", { cache: "no-store" })
+      .then(async (r) => {
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(d.error || "");
+        setZohoBooks(d.workbooks || []);
+        setZohoBooksState("ready");
+      })
+      .catch(() => setZohoBooksState("error"));
+  }, [zoho.connected, zohoBooksState]);
+
+  function connectZoho() {
+    window.location.assign("/api/zoho/connect?return=/upload");
+  }
+
+  async function disconnectZoho() {
+    setErrorMessage("");
+    try {
+      const r = await fetch("/api/zoho", { method: "DELETE" });
+      if (!r.ok) throw new Error();
+      setZoho((z) => ({ ...z, connected: false, email: "" }));
+      setZohoBooks([]);
+      setZohoBooksState("idle");
+      setZohoBook("");
+      setLiveUrl("");
+      resetDetectedState();
+    } catch {
+      setErrorMessage("Couldn't disconnect Zoho. Try again.");
+    }
+  }
+
+  function pickZohoBook(id) {
+    setZohoBook(id);
+    const book = zohoBooks.find((b) => b.id === id);
+    if (!book) return;
+    setLiveUrl(book.url);
+    setLiveToken("");
+    handleFetchLiveLinkPreview("", book.url);
+  }
 
   function resetDetectedState() {
     setDetectedColumns([]);
@@ -762,11 +845,12 @@ export default function UploadWorkspace() {
     }
   }
 
-  async function handleFetchLiveLinkPreview(requestedSheet = "") {
+  async function handleFetchLiveLinkPreview(requestedSheet = "", urlOverride = "") {
     setErrorMessage("");
     setLivePreviewInfo("");
+    const linkUrl = (urlOverride || liveUrl).trim();
 
-    if (!liveUrl.trim()) {
+    if (!linkUrl) {
       setErrorMessage("Paste the link to your sheet or form first.");
       return;
     }
@@ -778,7 +862,7 @@ export default function UploadWorkspace() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           platform: sourcePlatform,
-          url: liveUrl.trim(),
+          url: linkUrl,
           apiToken: liveToken.trim(),
           sheetName: requestedSheet,
         }),
@@ -1371,6 +1455,101 @@ export default function UploadWorkspace() {
                 {/* CATEGORY 2: ONLINE SHEETS */}
                 {sourceCategory === "online_sheets" && (
                   <div className="athena-panel">
+                    {sourcePlatform === "zoho_sheet" && !zoho.loaded ? (
+                      <div className="athena-preview-bar">
+                        <span className="spinner" aria-hidden="true" />
+                      </div>
+                    ) : sourcePlatform === "zoho_sheet" && zoho.configured ? (
+                      !zoho.connected ? (
+                        <div className="athena-preview-bar">
+                          <button
+                            type="button"
+                            className="btn-primary-cta"
+                            style={{ width: "auto", minWidth: "230px" }}
+                            onClick={connectZoho}
+                          >
+                            Connect Zoho
+                          </button>
+                        </div>
+                      ) : (
+                        <>
+                          <div className="zoho-account">
+                            <span>
+                              Connected as <strong>{zoho.email || "your Zoho account"}</strong>
+                            </span>
+                            <button type="button" className="btn-sm" onClick={disconnectZoho}>
+                              Disconnect
+                            </button>
+                          </div>
+
+                          {zohoBooksState !== "error" ? (
+                            <div className="field-group">
+                              <label htmlFor="zoho-book" className="field-label">
+                                Sheet
+                              </label>
+                              <select
+                                id="zoho-book"
+                                className="saas-select"
+                                value={zohoBook}
+                                disabled={zohoBooksState === "loading" || isFetchingLiveLink}
+                                onChange={(e) => pickZohoBook(e.target.value)}
+                              >
+                                <option value="">
+                                  {zohoBooksState === "loading"
+                                    ? "Loading your sheets…"
+                                    : zohoBooks.length
+                                    ? "Choose a sheet"
+                                    : "No sheets found"}
+                                </option>
+                                {zohoBooks.map((b) => (
+                                  <option key={b.id} value={b.id}>
+                                    {b.name}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          ) : (
+                            <div className="athena-grid">
+                              <div className="field-group">
+                                <label htmlFor="zoho-sheet-url" className="field-label">
+                                  Zoho Sheet link
+                                </label>
+                                <input
+                                  type="url"
+                                  id="zoho-sheet-url"
+                                  className="saas-input"
+                                  placeholder="https://sheet.zoho.com/sheet/open/..."
+                                  autoComplete="off"
+                                  value={liveUrl}
+                                  onChange={(e) => setLiveUrl(e.target.value)}
+                                />
+                              </div>
+                              <div className="field-group zoho-open">
+                                <button
+                                  type="button"
+                                  className="btn-sm"
+                                  onClick={() => handleFetchLiveLinkPreview("")}
+                                  disabled={isFetchingLiveLink}
+                                >
+                                  Open
+                                </button>
+                              </div>
+                            </div>
+                          )}
+
+                          {(isFetchingLiveLink || livePreviewInfo) && (
+                            <div className="athena-preview-bar">
+                              {isFetchingLiveLink ? (
+                                <span className="spinner" aria-hidden="true" />
+                              ) : (
+                                <span className="detected-pill">{livePreviewInfo}</span>
+                              )}
+                            </div>
+                          )}
+                        </>
+                      )
+                    ) : (
+                    <>
                     <div className="athena-grid">
                       <div className="field-group">
                         <label htmlFor="online-sheet-url" className="field-label">
@@ -1425,6 +1604,8 @@ export default function UploadWorkspace() {
                         <span className="detected-pill">{livePreviewInfo}</span>
                       )}
                     </div>
+                    </>
+                    )}
 
                     {liveSheets.length > 0 && (
                       <div className="field-group">
