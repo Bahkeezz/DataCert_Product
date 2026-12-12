@@ -8,10 +8,10 @@ import Navbar from "./Navbar";
 // Quality score is not in the menu: it opens from a check.
 const NAV_ITEMS = [
   { href: "/", label: "Home", icon: "home", hue: "score" },
-  { href: "/form-checker", label: "Check a form", icon: "clipboard", hue: "form" },
-  { href: "/check-data", label: "Check data", icon: "upload", hue: "upload", also: ["/dqa-score"] },
-  { href: "/clearance", label: "Approve payments", icon: "shield", hue: "pay" },
-  { href: "/history", label: "Past checks", icon: "clock", hue: "history" },
+  { href: "/form-checker", label: "Check a form", icon: "clipboard", hue: "form", badge: "pendingForms", unit: "pending" },
+  { href: "/check-data", label: "Check data", icon: "upload", hue: "upload", also: ["/dqa-score"], badge: "liveSources", unit: "active" },
+  { href: "/clearance", label: "Approve payments", icon: "card", hue: "pay", badge: "readyAgents", unit: "ready" },
+  { href: "/history", label: "Past checks", icon: "history", hue: "history" },
 ];
 
 const AUTH_ROUTES = ["/login", "/signup", "/forgot-password", "/reset-password"];
@@ -72,6 +72,31 @@ function NavIcon({ name }) {
       </svg>
     );
   }
+  if (name === "card") {
+    return (
+      <svg {...props}>
+        <rect x="3" y="5" width="18" height="14" rx="2" />
+        <line x1="3" y1="10" x2="21" y2="10" />
+      </svg>
+    );
+  }
+  if (name === "history") {
+    return (
+      <svg {...props}>
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+        <polyline points="3 3 3 8 8 8" />
+        <polyline points="12 7 12 12 15 14" />
+      </svg>
+    );
+  }
+  if (name === "gear") {
+    return (
+      <svg {...props}>
+        <circle cx="12" cy="12" r="3" />
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+      </svg>
+    );
+  }
   if (name === "shield") {
     return (
       <svg {...props}>
@@ -104,6 +129,7 @@ export default function AppShell({ initialUser = null, children }) {
   const [isLoaded, setIsLoaded] = useState(true);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [counts, setCounts] = useState(null);
 
   const isAuthRoute = AUTH_ROUTES.some((route) => pathname.startsWith(route));
   const isApprovalRoute = pathname.startsWith("/approval");
@@ -156,6 +182,20 @@ export default function AppShell({ initialUser = null, children }) {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [drawerOpen]);
+
+  // Small numbers beside menu items (forms to fix, live sources, agents ready).
+  const signedIn = Boolean(user);
+  useEffect(() => {
+    if (!signedIn || isAuthRoute || isApprovalRoute) return;
+    let cancelled = false;
+    fetch("/api/home?counts=1", { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => !cancelled && d?.counts && setCounts(d.counts))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [pathname, signedIn, isAuthRoute, isApprovalRoute]);
 
   async function handleSignOut() {
     setIsSigningOut(true);
@@ -211,6 +251,11 @@ export default function AppShell({ initialUser = null, children }) {
           <NavIcon name={item.icon} />
         </span>
         <span className="sidebar-link-label">{item.label}</span>
+        {item.badge && counts?.[item.badge] > 0 && (
+          <span className="sidebar-badge">
+            {counts[item.badge]} {item.unit}
+          </span>
+        )}
       </Link>
     );
   }
@@ -238,6 +283,7 @@ export default function AppShell({ initialUser = null, children }) {
         >
           <div className="sidebar-avatar" aria-hidden="true">
             {initials}
+            <span className="sidebar-avatar-dot" />
           </div>
           <div className="sidebar-user-meta">
             <span className="sidebar-user-name">{user.name}</span>
@@ -245,7 +291,9 @@ export default function AppShell({ initialUser = null, children }) {
               {user.email}
             </span>
           </div>
-          <span className="sidebar-user-arrow" aria-hidden="true">›</span>
+          <span className="sidebar-user-gear" aria-label="Account settings">
+            <NavIcon name="gear" />
+          </span>
         </Link>
         <button
           type="button"
