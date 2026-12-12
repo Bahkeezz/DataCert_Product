@@ -13,6 +13,7 @@ export async function POST(request) {
     }
     const email = String(body?.email || "").trim().toLowerCase();
     const password = String(body?.password || "");
+    const remember = body?.remember === true;
 
     if (!email || !password) {
       return NextResponse.json(
@@ -45,7 +46,7 @@ export async function POST(request) {
     };
 
     const response = NextResponse.json({ user }, { status: 200 });
-    await setSessionCookie(response, user);
+    await setSessionCookie(response, user, { remember });
     return response;
   } catch (error) {
     const msg = String(error?.message || "").toLowerCase();

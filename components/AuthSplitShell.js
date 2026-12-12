@@ -3,15 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 
-const PREVIEW_DIMENSIONS = [
-  "Complete",
-  "Accurate",
-  "Consistent",
-  "Valid",
-  "On time",
-  "Genuine",
-];
-
 export function PasswordField({
   id,
   label,
@@ -99,7 +90,7 @@ export default function AuthSplitShell({
   footerLinkHref,
 }) {
   return (
-    <main id="main-content" className="auth-split-shell" tabIndex={-1}>
+    <main id="main-content" className="auth-split-shell auth-solo" tabIndex={-1}>
       <section className="auth-split-left" aria-labelledby={headingId}>
         <div className="auth-split-top">
           <Link href="/" className="brand-link" aria-label="Back to DataCert home">
@@ -114,7 +105,7 @@ export default function AuthSplitShell({
               <h1 id={headingId} className="auth-title">
                 {title}
               </h1>
-              <p className="auth-subtitle">{subtitle}</p>
+              {subtitle && <p className="auth-subtitle">{subtitle}</p>}
             </div>
 
             {children}
@@ -125,47 +116,10 @@ export default function AuthSplitShell({
                 {footerLinkText}
               </Link>
             </div>
-
-            <p className="auth-security-note">
-              Your checks and approvals are private to your account.
-            </p>
           </div>
         </div>
       </section>
 
-      <aside
-        className="auth-split-right"
-        aria-label="What DataCert does"
-      >
-        <div className="auth-showcase-inner">
-          <div className="auth-preview-card">
-            <div className="auth-preview-top">
-              <span className="auth-preview-label">Quality score</span>
-              <span className="auth-preview-badge">Passed</span>
-            </div>
-
-            <div className="auth-preview-metric tabular-nums">97.4%</div>
-
-            <div className="auth-preview-chips">
-              {PREVIEW_DIMENSIONS.map((dim) => (
-                <span key={dim} className="auth-preview-chip">
-                  {dim}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div className="auth-showcase-copy">
-            <h2 className="auth-showcase-title">
-              Check the data. Fix the errors. Pay the right agents.
-            </h2>
-            <p className="auth-showcase-subtext">
-              DataCert scores every survey row, tells agents what to correct,
-              and moves approved payments from M&amp;E to Operations to Finance.
-            </p>
-          </div>
-        </div>
-      </aside>
     </main>
   );
 }

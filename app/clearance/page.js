@@ -456,11 +456,10 @@ export default function ClearanceReportPage() {
         <section className="saas-card empty-state-box">
           <h1 className="page-heading">Approve Payments</h1>
           <p className="page-tagline">
-            No DQA runs saved yet. Upload a dataset with mapped Agent columns to
-            manage agent clearance and Finance sign-off.
+            No checks yet.
           </p>
-          <Link href="/" className="btn-primary-cta" style={{ maxWidth: "240px" }}>
-            Upload data →
+          <Link href="/check-data" className="btn-primary-cta" style={{ maxWidth: "240px" }}>
+            Check data
           </Link>
         </section>
       </main>
@@ -511,7 +510,7 @@ export default function ClearanceReportPage() {
             <Link href={`/dqa-score?runId=${activeRun.id}`} className="secondary-btn">
               View quality score
             </Link>
-            <Link href="/?editDraft=1" className="neutral-btn">
+            <Link href="/check-data?editDraft=1" className="neutral-btn">
               Change column matches
             </Link>
           </div>

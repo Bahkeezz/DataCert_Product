@@ -76,7 +76,7 @@ export default function AuditHistoryPage() {
             Every data check you've run. Open one to see its score and issues.
           </p>
         </div>
-        <Link href="/" className="secondary-btn">
+        <Link href="/check-data" className="secondary-btn">
           + New check
         </Link>
       </div>
@@ -128,12 +128,12 @@ export default function AuditHistoryPage() {
           <div className="empty-state-box">
             <p className="page-tagline">
               {runs.length === 0
-                ? "You haven't run any checks yet. Upload data to run your first one."
+                ? "No checks yet."
                 : "Nothing matches. Try a different search or filter."}
             </p>
             {runs.length === 0 && (
-              <Link href="/" className="btn-primary-cta" style={{ maxWidth: "240px" }}>
-                Upload data →
+              <Link href="/check-data" className="btn-primary-cta" style={{ maxWidth: "240px" }}>
+                Check data
               </Link>
             )}
           </div>

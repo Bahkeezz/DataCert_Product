@@ -1,5 +1,5 @@
 import { getCurrentUser } from "../lib/auth";
-import UploadWorkspace from "../components/UploadWorkspace";
+import HomeDashboard from "../components/HomeDashboard";
 import WelcomeLanding from "../components/WelcomeLanding";
 
 export const dynamic = "force-dynamic";
@@ -9,5 +9,5 @@ export default async function HomePage() {
   if (!user) {
     return <WelcomeLanding />;
   }
-  return <UploadWorkspace />;
+  return <HomeDashboard userName={user.name} />;
 }

@@ -14,7 +14,6 @@ export default function SignupPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
   const [nextPath, setNextPath] = useState("/");
   const [errorMessage, setErrorMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -43,11 +42,6 @@ export default function SignupPage() {
 
     if (password.length < 8) {
       setErrorMessage("Password must be at least 8 characters long.");
-      return;
-    }
-
-    if (password !== confirmPassword) {
-      setErrorMessage("Passwords do not match.");
       return;
     }
 
@@ -91,7 +85,6 @@ export default function SignupPage() {
       kicker="Get started"
       headingId="signup-heading"
       title="Create your DataCert account"
-      subtitle="Set up your private workspace in under a minute."
       footerPrompt="Already have an account?"
       footerLinkText="Sign in"
       footerLinkHref={loginHref}
@@ -105,7 +98,7 @@ export default function SignupPage() {
 
         <div className="auth-field">
           <label htmlFor="signup-name" className="field-label">
-            Full Name
+            Full name
           </label>
           <input
             id="signup-name"
@@ -122,7 +115,7 @@ export default function SignupPage() {
 
         <div className="auth-field">
           <label htmlFor="signup-email" className="field-label">
-            Work Email
+            Work email
           </label>
           <input
             id="signup-email"
@@ -144,17 +137,6 @@ export default function SignupPage() {
           autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
-          disabled={isSubmitting}
-          hint="Minimum 8 characters."
-        />
-
-        <PasswordField
-          id="signup-confirm"
-          label="Confirm Password"
-          placeholder="Re-enter your password"
-          autoComplete="new-password"
-          value={confirmPassword}
-          onChange={(e) => setConfirmPassword(e.target.value)}
           disabled={isSubmitting}
         />
 

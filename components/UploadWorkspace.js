@@ -552,7 +552,7 @@ export default function UploadWorkspace() {
   }, [zoho.connected, zohoBooksState]);
 
   function connectZoho() {
-    window.location.assign("/api/zoho/connect?return=/upload");
+    window.location.assign("/api/zoho/connect?return=/check-data");
   }
 
   async function disconnectZoho() {
@@ -1455,101 +1455,6 @@ export default function UploadWorkspace() {
                 {/* CATEGORY 2: ONLINE SHEETS */}
                 {sourceCategory === "online_sheets" && (
                   <div className="athena-panel">
-                    {sourcePlatform === "zoho_sheet" && !zoho.loaded ? (
-                      <div className="athena-preview-bar">
-                        <span className="spinner" aria-hidden="true" />
-                      </div>
-                    ) : sourcePlatform === "zoho_sheet" && zoho.configured ? (
-                      !zoho.connected ? (
-                        <div className="athena-preview-bar">
-                          <button
-                            type="button"
-                            className="btn-primary-cta"
-                            style={{ width: "auto", minWidth: "230px" }}
-                            onClick={connectZoho}
-                          >
-                            Connect Zoho
-                          </button>
-                        </div>
-                      ) : (
-                        <>
-                          <div className="zoho-account">
-                            <span>
-                              Connected as <strong>{zoho.email || "your Zoho account"}</strong>
-                            </span>
-                            <button type="button" className="btn-sm" onClick={disconnectZoho}>
-                              Disconnect
-                            </button>
-                          </div>
-
-                          {zohoBooksState !== "error" ? (
-                            <div className="field-group">
-                              <label htmlFor="zoho-book" className="field-label">
-                                Sheet
-                              </label>
-                              <select
-                                id="zoho-book"
-                                className="saas-select"
-                                value={zohoBook}
-                                disabled={zohoBooksState === "loading" || isFetchingLiveLink}
-                                onChange={(e) => pickZohoBook(e.target.value)}
-                              >
-                                <option value="">
-                                  {zohoBooksState === "loading"
-                                    ? "Loading your sheets…"
-                                    : zohoBooks.length
-                                    ? "Choose a sheet"
-                                    : "No sheets found"}
-                                </option>
-                                {zohoBooks.map((b) => (
-                                  <option key={b.id} value={b.id}>
-                                    {b.name}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          ) : (
-                            <div className="athena-grid">
-                              <div className="field-group">
-                                <label htmlFor="zoho-sheet-url" className="field-label">
-                                  Zoho Sheet link
-                                </label>
-                                <input
-                                  type="url"
-                                  id="zoho-sheet-url"
-                                  className="saas-input"
-                                  placeholder="https://sheet.zoho.com/sheet/open/..."
-                                  autoComplete="off"
-                                  value={liveUrl}
-                                  onChange={(e) => setLiveUrl(e.target.value)}
-                                />
-                              </div>
-                              <div className="field-group zoho-open">
-                                <button
-                                  type="button"
-                                  className="btn-sm"
-                                  onClick={() => handleFetchLiveLinkPreview("")}
-                                  disabled={isFetchingLiveLink}
-                                >
-                                  Open
-                                </button>
-                              </div>
-                            </div>
-                          )}
-
-                          {(isFetchingLiveLink || livePreviewInfo) && (
-                            <div className="athena-preview-bar">
-                              {isFetchingLiveLink ? (
-                                <span className="spinner" aria-hidden="true" />
-                              ) : (
-                                <span className="detected-pill">{livePreviewInfo}</span>
-                              )}
-                            </div>
-                          )}
-                        </>
-                      )
-                    ) : (
-                    <>
                     <div className="athena-grid">
                       <div className="field-group">
                         <label htmlFor="online-sheet-url" className="field-label">
@@ -1572,15 +1477,6 @@ export default function UploadWorkspace() {
                           onChange={(e) => setLiveUrl(e.target.value)}
                         />
                       </div>
-
-                      <MaskedTokenInput
-                        id="online-sheet-token"
-                        name="online_sheet_token"
-                        label="Access token (only for private sheets)"
-                        placeholder="Only needed for private sheets"
-                        value={liveToken}
-                        onChange={(e) => setLiveToken(e.target.value)}
-                      />
                     </div>
 
                     <div className="athena-preview-bar">
@@ -1604,8 +1500,6 @@ export default function UploadWorkspace() {
                         <span className="detected-pill">{livePreviewInfo}</span>
                       )}
                     </div>
-                    </>
-                    )}
 
                     {liveSheets.length > 0 && (
                       <div className="field-group">

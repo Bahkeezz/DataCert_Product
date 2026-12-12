@@ -10,7 +10,7 @@ const STATE_COOKIE = "datacert_zoho_state";
 
 function safeReturn(value) {
   const v = String(value || "");
-  return v.startsWith("/") && !v.startsWith("//") ? v : "/upload";
+  return v.startsWith("/") && !v.startsWith("//") ? v : "/check-data";
 }
 
 export async function GET(request) {

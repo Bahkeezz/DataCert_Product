@@ -20,7 +20,7 @@ const STEPS = [
     step: "Step 3",
     title: "Approve payments",
     description:
-      "Send the list of passed agents to Operations, then Finance, with one link. Everyone signs off in the same place.",
+      "See which agents passed and which need to fix their work. Download the list or share it with a link.",
   },
 ];
 
@@ -51,8 +51,7 @@ export default function WelcomeLanding() {
           </h1>
           <p className="welcome-subtitle">
             DataCert checks field survey data for errors, shows each agent
-            exactly what to fix, and gets payments approved by Operations and
-            Finance, all in one place.
+            exactly what to fix, and shows which agents are ready to be paid.
           </p>
 
           <div className="welcome-actions">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import AuthSplitShell, { PasswordField } from "../../components/AuthSplitShell";
 
 function sanitizeNextPath(raw) {
@@ -13,6 +14,7 @@ function sanitizeNextPath(raw) {
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [remember, setRemember] = useState(false);
   const [nextPath, setNextPath] = useState("/");
   const [errorMessage, setErrorMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -45,6 +47,7 @@ export default function LoginPage() {
         body: JSON.stringify({
           email: trimmedEmail,
           password,
+          remember,
         }),
       });
 
@@ -74,7 +77,6 @@ export default function LoginPage() {
       kicker="Welcome back"
       headingId="login-heading"
       title="Sign in to DataCert"
-      subtitle="Pick up where you left off with your data checks and payment approvals."
       footerPrompt="New to DataCert?"
       footerLinkText="Create an account"
       footerLinkHref={signupHref}
@@ -88,7 +90,7 @@ export default function LoginPage() {
 
         <div className="auth-field">
           <label htmlFor="login-email" className="field-label">
-            Email Address
+            Email address
           </label>
           <input
             id="login-email"
@@ -112,6 +114,21 @@ export default function LoginPage() {
           onChange={(e) => setPassword(e.target.value)}
           disabled={isSubmitting}
         />
+
+        <div className="auth-options-row">
+          <label className="auth-check">
+            <input
+              type="checkbox"
+              checked={remember}
+              onChange={(e) => setRemember(e.target.checked)}
+              disabled={isSubmitting}
+            />
+            <span>Keep me signed in</span>
+          </label>
+          <Link href="/forgot-password" className="auth-link">
+            Forgot password?
+          </Link>
+        </div>
 
         <div className="auth-submit-row">
           <button

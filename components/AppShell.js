@@ -5,20 +5,20 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import Navbar from "./Navbar";
 
-// Ordered the way the work actually happens: check the form, collect data,
-// score it, then get agents paid. Each area has its own colour (see --hue-*).
-const WORKSPACE_NAV_ITEMS = [
-  { href: "/form-checker", label: "Check a Form", icon: "clipboard", hue: "form" },
-  { href: "/", label: "Upload Data", icon: "upload", hue: "upload" },
-  { href: "/dqa-score", label: "Quality Score", icon: "gauge", hue: "score" },
-  { href: "/clearance", label: "Approve Payments", icon: "shield", hue: "pay" },
+// Quality score is not in the menu: it opens from a check.
+const NAV_ITEMS = [
+  { href: "/", label: "Home", icon: "home", hue: "score" },
+  { href: "/form-checker", label: "Check a form", icon: "clipboard", hue: "form" },
+  { href: "/check-data", label: "Check data", icon: "upload", hue: "upload", also: ["/dqa-score"] },
+  { href: "/clearance", label: "Approve payments", icon: "shield", hue: "pay" },
+  { href: "/history", label: "Past checks", icon: "clock", hue: "history" },
 ];
 
-const RECORD_NAV_ITEMS = [
-  { href: "/history", label: "Past Checks", icon: "clock", hue: "history" },
-];
+const AUTH_ROUTES = ["/login", "/signup", "/forgot-password", "/reset-password"];
 
 const PROTECTED_PREFIXES = [
+  "/account",
+  "/check-data",
   "/dqa-score",
   "/form-checker",
   "/clearance",
@@ -38,6 +38,14 @@ function NavIcon({ name }) {
     "aria-hidden": true,
   };
 
+  if (name === "home") {
+    return (
+      <svg {...props}>
+        <path d="M3 10.5L12 3l9 7.5" />
+        <path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5" />
+      </svg>
+    );
+  }
   if (name === "clipboard") {
     return (
       <svg {...props}>
@@ -97,8 +105,7 @@ export default function AppShell({ initialUser = null, children }) {
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const isAuthRoute =
-    pathname.startsWith("/login") || pathname.startsWith("/signup");
+  const isAuthRoute = AUTH_ROUTES.some((route) => pathname.startsWith(route));
   const isApprovalRoute = pathname.startsWith("/approval");
   const isProtectedRoute = PROTECTED_PREFIXES.some(
     (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`)
@@ -185,7 +192,11 @@ export default function AppShell({ initialUser = null, children }) {
 
   function renderNavLink(item) {
     const isActive =
-      item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+      item.href === "/"
+        ? pathname === "/"
+        : [item.href, ...(item.also || [])].some(
+            (href) => pathname === href || pathname.startsWith(`${href}/`)
+          );
     return (
       <Link
         key={item.href}
@@ -210,18 +221,21 @@ export default function AppShell({ initialUser = null, children }) {
         <Link href="/" className="brand-link" onClick={() => setDrawerOpen(false)}>
           <img src="/logo-light.svg" alt="DataCert" className="brand-logo" />
         </Link>
-        <span className="sidebar-env-tag">Data quality workspace</span>
       </div>
 
       <nav className="sidebar-nav" aria-label="Workspace navigation">
-        <span className="sidebar-section-label">Workflow</span>
-        {WORKSPACE_NAV_ITEMS.map(renderNavLink)}
-        <span className="sidebar-section-label">Records</span>
-        {RECORD_NAV_ITEMS.map(renderNavLink)}
+        {NAV_ITEMS.map(renderNavLink)}
       </nav>
 
       <div className="sidebar-footer">
-        <div className="sidebar-user-row">
+        <Link
+          href="/account"
+          className={`sidebar-user-row sidebar-user-link ${
+            pathname.startsWith("/account") ? "sidebar-user-active" : ""
+          }`}
+          aria-current={pathname.startsWith("/account") ? "page" : undefined}
+          onClick={() => setDrawerOpen(false)}
+        >
           <div className="sidebar-avatar" aria-hidden="true">
             {initials}
           </div>
@@ -231,7 +245,8 @@ export default function AppShell({ initialUser = null, children }) {
               {user.email}
             </span>
           </div>
-        </div>
+          <span className="sidebar-user-arrow" aria-hidden="true">›</span>
+        </Link>
         <button
           type="button"
           className="sidebar-signout-btn"

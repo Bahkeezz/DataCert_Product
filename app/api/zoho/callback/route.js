@@ -17,7 +17,7 @@ export async function GET(request) {
   const url = new URL(request.url);
   const user = await getCurrentUser();
   if (!user) return NextResponse.redirect(new URL("/login", request.url));
-  if (!zohoConfig()) return backTo(request, "/upload", "not_set_up");
+  if (!zohoConfig()) return backTo(request, "/check-data", "not_set_up");
 
   let state;
   try {
@@ -28,9 +28,9 @@ export async function GET(request) {
     );
     state = payload;
   } catch {
-    return backTo(request, "/upload", "failed");
+    return backTo(request, "/check-data", "failed");
   }
-  const back = typeof state.r === "string" && state.r.startsWith("/") && !state.r.startsWith("//") ? state.r : "/upload";
+  const back = typeof state.r === "string" && state.r.startsWith("/") && !state.r.startsWith("//") ? state.r : "/check-data";
   const cookieNonce = request.cookies.get(STATE_COOKIE)?.value;
   if (state.sub !== String(user.id) || !cookieNonce || cookieNonce !== state.n) {
     return backTo(request, back, "failed");

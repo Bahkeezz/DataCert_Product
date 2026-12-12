@@ -438,8 +438,8 @@ export default function DqaScoreDashboardPage() {
             You haven't checked any data yet. Upload a file or connect a form
             and your quality score will appear here.
           </p>
-          <Link href="/" className="btn-primary-cta" style={{ maxWidth: "240px" }}>
-            Upload data →
+          <Link href="/check-data" className="btn-primary-cta" style={{ maxWidth: "240px" }}>
+            Check data
           </Link>
         </section>
       </main>
@@ -507,7 +507,7 @@ export default function DqaScoreDashboardPage() {
             onError={(msg) => setErrorMessage(msg)}
           />
 
-          <Link href="/?editDraft=1" className="neutral-btn">
+          <Link href="/check-data?editDraft=1" className="neutral-btn">
             Change settings
           </Link>
 
