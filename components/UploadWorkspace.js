@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { loadAuditDraft, saveAuditDraft } from "../lib/draft-storage";
 import DataSourceSelect from "./DataSourceSelect";
 import ActiveData from "./ActiveData";
@@ -394,6 +394,9 @@ export default function UploadWorkspace() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [draftNotice, setDraftNotice] = useState("");
   const [currentStep, setCurrentStep] = useState(1);
+  const [liveRuns, setLiveRuns] = useState([]);
+  const [liveLoaded, setLiveLoaded] = useState(false);
+  const [showNewDataForm, setShowNewDataForm] = useState(false);
 
   const fileInputRef = useRef(null);
 
@@ -426,10 +429,31 @@ export default function UploadWorkspace() {
   const showAgentFields =
     entityScope === "agent" || entityScope === "field_survey_both";
 
+  const loadLiveRuns = useCallback(async () => {
+    try {
+      const res = await fetch("/api/home?live=1", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setLiveRuns(data.live || []);
+      }
+    } catch {
+      // Ignore optional live runs fetch error
+    } finally {
+      setLiveLoaded(true);
+    }
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
 
     async function init() {
+      const params = new URLSearchParams(window.location.search);
+      if (params.get("editDraft") === "1" || params.get("zoho") || params.get("new") === "1") {
+        setShowNewDataForm(true);
+      }
+
+      loadLiveRuns();
+
       try {
         const res = await fetch("/api/dqa-runs", { cache: "no-store" });
         if (res.status === 401) {
@@ -445,8 +469,6 @@ export default function UploadWorkspace() {
       } catch {
         // Ignore template load errors
       }
-
-      const params = new URLSearchParams(window.location.search);
 
       // Back from Zoho sign-in
       const zohoResult = params.get("zoho");
@@ -1258,31 +1280,70 @@ export default function UploadWorkspace() {
     ["LGA / Sub-county", columnMapping.lga_column],
   ].filter(([, col]) => col && col !== "__none__");
 
+  const isShowingLiveView =
+    liveLoaded && liveRuns.length > 0 && !showNewDataForm && currentStep === 1;
+
   return (
-    <main id="main-content" className="workspace-stack" tabIndex={-1}>
-      <div className="upload-studio-wrap">
-        <div className="page-intro">
+    <main id="main-content" className="workspace-stack check-data-shell" tabIndex={-1}>
+      <div className="fcx-intro no-print">
+        <nav className="fcx-crumbs" aria-label="Breadcrumb">
+          <span>Data</span>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">Check data</span>
+        </nav>
+        <div className="cd-header-row">
           <div>
-            <h1 className="page-heading">Check your survey data</h1>
-            <p className="page-tagline">
-              Bring in your data, tell us which columns are which, and get a
-              quality score in minutes.
+            <h1 className="fcx-title">Check your survey data</h1>
+            <p className="fcx-tagline">
+              Monitor connected datasets or bring in a new source to score quality in minutes.
             </p>
           </div>
+          {isShowingLiveView && (
+            <button
+              type="button"
+              className="cd-add-btn"
+              onClick={() => {
+                setErrorMessage("");
+                setShowNewDataForm(true);
+              }}
+            >
+              + Check new data
+            </button>
+          )}
+          {!isShowingLiveView && liveRuns.length > 0 && (
+            <button
+              type="button"
+              className="secondary-btn"
+              onClick={() => {
+                setErrorMessage("");
+                setCurrentStep(1);
+                setShowNewDataForm(false);
+              }}
+            >
+              &lt;- Back to Live datasets
+            </button>
+          )}
         </div>
+      </div>
 
-        {draftNotice && (
-          <div className="success-banner" role="status">
-            <span>{draftNotice}</span>
-          </div>
-        )}
+      {draftNotice && (
+        <div className="success-banner" role="status">
+          <span>{draftNotice}</span>
+        </div>
+      )}
 
-        {currentStep === 1 && <ActiveData />}
-
-        <section
-          className="upload-studio-card"
-          aria-label="Guided dataset upload and configuration"
-        >
+      {isShowingLiveView ? (
+        <ActiveData live={liveRuns} onRefreshList={loadLiveRuns} />
+      ) : !liveLoaded && !showNewDataForm ? (
+        <div className="ld-loading-card" aria-busy="true">
+          Loading connected datasets...
+        </div>
+      ) : (
+        <div className="upload-studio-wrap">
+          <section
+            className="upload-studio-card"
+            aria-label="Guided dataset upload and configuration"
+          >
           {/* 3-Step Horizontal Progress Stepper */}
           <nav className="upload-stepper-3" aria-label="Upload workflow steps">
             {[
@@ -2530,6 +2591,7 @@ export default function UploadWorkspace() {
           </form>
         </section>
       </div>
+      )}
     </main>
   );
 }

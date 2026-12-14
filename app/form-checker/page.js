@@ -125,9 +125,9 @@ export default function FormCheckerPage() {
   const [formFile, setFormFile] = useState(null);
   const [rosterFile, setRosterFile] = useState(null);
   const [dragTarget, setDragTarget] = useState("");
-  const [checkSkipLogic, setCheckSkipLogic] = useState(true);
-  const [checkCascades, setCheckCascades] = useState(true);
-  const [checkRequired, setCheckRequired] = useState(true);
+  const [checkSkipLogic, setCheckSkipLogic] = useState(false);
+  const [checkCascades, setCheckCascades] = useState(false);
+  const [checkRequired, setCheckRequired] = useState(false);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const formInputRef = useRef(null);
   const rosterInputRef = useRef(null);

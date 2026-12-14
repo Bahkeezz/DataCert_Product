@@ -1,104 +1,211 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import RefreshButton from "./RefreshButton";
 
-const PLATFORM_LABELS = {
-  kobotoolbox_api: "KoboToolbox",
-  google_sheets: "Google Sheet",
-  google_forms: "Google Form",
-  zoho_sheet: "Zoho Sheet",
-  zoho_forms: "Zoho Form",
-  athena: "Amazon Athena",
+const PAGE_SIZE = 5;
+
+const SOURCE_META = {
+  kobotoolbox_api: { label: "KoboToolbox", logo: "/logos/kobotoolbox.png" },
+  google_sheets: { label: "Google Sheets", logo: "/logos/google-sheets.svg" },
+  google_forms: { label: "Google Forms", logo: "/logos/google-sheets.svg" },
+  zoho_sheet: { label: "Zoho Sheet", logo: "/logos/zoho.png" },
+  zoho_forms: { label: "Zoho Forms", logo: "/logos/zoho.png" },
+  athena: { label: "AWS Athena", icon: "database" },
 };
 
 const GATE = {
-  green: { label: "Passed", cls: "gate-green" },
-  yellow: { label: "Needs review", cls: "gate-yellow" },
-  red: { label: "Not ready", cls: "gate-red" },
+  green: { label: "Healthy", cls: "ld-badge-green" },
+  yellow: { label: "Needs review", cls: "ld-badge-yellow" },
+  red: { label: "Not ready", cls: "ld-badge-red" },
 };
 
-/**
- * Live sources already connected (the "active" count in the menu).
- * Shown at the top of Check data so they can be refreshed or opened.
- */
-export default function ActiveData() {
-  const [live, setLive] = useState([]);
-  const [notice, setNotice] = useState(null);
+function timeAgo(value) {
+  if (!value) return "Just synced";
+  const then = new Date(value).getTime();
+  if (Number.isNaN(then)) return "Just synced";
+  const mins = Math.max(0, Math.round((Date.now() - then) / 60000));
+  if (mins < 1) return "Just now";
+  if (mins < 60) return `${mins} min ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `${hrs} ${hrs === 1 ? "hr" : "hrs"} ago`;
+  const days = Math.round(hrs / 24);
+  return `${days} ${days === 1 ? "day" : "days"} ago`;
+}
 
-  const load = useCallback(async () => {
-    try {
-      const res = await fetch("/api/home?live=1", { cache: "no-store" });
-      if (!res.ok) return;
-      const data = await res.json();
-      setLive(data.live || []);
-    } catch {
-      // The section is optional; a new check still works without it.
-    }
-  }, []);
+function datasetSubtitle(run) {
+  if (run.source_config?.sheetName) return `Tab: ${run.source_config.sheetName}`;
+  if (run.source_config?.table) {
+    return run.source_config?.database
+      ? `Table: ${run.source_config.database}.${run.source_config.table}`
+      : `Table: ${run.source_config.table}`;
+  }
+  if (run.unique_key_field) return `Key: ${run.unique_key_field}`;
+  return "Live source";
+}
+
+function SourceBadge({ platform }) {
+  const meta = SOURCE_META[platform] || { label: "CSV Upload", icon: "file" };
+  return (
+    <span className="ld-source">
+      {meta.logo ? (
+        <img src={meta.logo} alt="" className="ld-source-logo" width="16" height="16" />
+      ) : meta.icon === "database" ? (
+        <svg className="ld-source-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <ellipse cx="12" cy="5" rx="8" ry="3" />
+          <path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5" />
+          <path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3" />
+        </svg>
+      ) : (
+        <svg className="ld-source-svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+          <path d="M14 3v5h5" />
+        </svg>
+      )}
+      <span>{meta.label}</span>
+    </span>
+  );
+}
+
+/**
+ * Live datasets monitor table shown on Check data when live sources exist.
+ */
+export default function ActiveData({ live = [], onRefreshList }) {
+  const [notice, setNotice] = useState(null);
+  const [page, setPage] = useState(1);
+  const [, forceTick] = useState(0);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    const t = setInterval(() => forceTick((n) => n + 1), 60000);
+    return () => clearInterval(t);
+  }, []);
 
-  if (live.length === 0) return null;
+  const totalPages = Math.max(1, Math.ceil(live.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const startIdx = (safePage - 1) * PAGE_SIZE;
+  const pageRows = live.slice(startIdx, startIdx + PAGE_SIZE);
+
+  const rangeLabel =
+    live.length <= PAGE_SIZE
+      ? `Showing ${live.length} of ${live.length} active datasets`
+      : `Showing ${startIdx + 1}-${startIdx + pageRows.length} of ${live.length} active datasets`;
 
   return (
-    <section className="active-data" aria-labelledby="active-data-title">
-      <div className="active-data-head">
-        <h2 id="active-data-title" className="active-data-title">
+    <section className="ld-section" aria-labelledby="active-data-title">
+      <div className="ld-tabs">
+        <div id="active-data-title" className="ld-tab ld-tab-active">
           <span className="active-data-dot" aria-hidden="true" />
-          Live data
-          <span className="active-data-count">{live.length} active</span>
-        </h2>
+          <span>Live datasets</span>
+          <span className="ld-tab-count">{live.length} active</span>
+        </div>
       </div>
 
       {notice && (
-        <div className={notice.ok ? "success-banner" : "inline-error-alert"} role={notice.ok ? "status" : "alert"}>
+        <div
+          className={notice.ok ? "success-banner" : "inline-error-alert"}
+          role={notice.ok ? "status" : "alert"}
+        >
           <span>{notice.text}</span>
         </div>
       )}
 
-      <ul className="active-data-list">
-        {live.map((run) => {
-          const gate = GATE[run.gate_status] || GATE.red;
-          return (
-            <li key={run.id} className="active-data-item">
-              <div className="active-data-main">
-                <span className="active-data-source">
-                  {PLATFORM_LABELS[run.source_config?.platform] || "Live source"}
-                </span>
-                <span className="active-data-name">{run.project_name}</span>
-                <span className="active-data-meta tabular-nums">
-                  {Number(run.total_rows || 0).toLocaleString()} rows
-                </span>
-              </div>
-              <div className="active-data-score">
-                <span className="active-data-pct tabular-nums">
-                  {Number(run.readiness_score).toFixed(1)}%
-                </span>
-                <span className={`gate-badge ${gate.cls}`}>{gate.label}</span>
-              </div>
-              <div className="active-data-actions">
-                <RefreshButton
-                  run={run}
-                  onRefreshed={(data) => {
-                    setNotice({ ok: true, text: data?.message || `${run.project_name} is up to date.` });
-                    load();
-                  }}
-                  onError={(msg) => setNotice({ ok: false, text: msg })}
-                />
-                <Link href={`/dqa-score?runId=${encodeURIComponent(run.id)}`} className="neutral-btn">
-                  Open score ›
-                </Link>
-              </div>
-            </li>
-          );
-        })}
-      </ul>
+      <div className="ld-card">
+        <div className="ld-table-wrap">
+          <table className="ld-table">
+            <thead>
+              <tr>
+                <th scope="col">Dataset</th>
+                <th scope="col">Source</th>
+                <th scope="col">Rows</th>
+                <th scope="col">Quality Score</th>
+                <th scope="col">Last Synced</th>
+                <th scope="col" className="ld-actions-head">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {pageRows.map((run) => {
+                const gate = GATE[run.gate_status] || GATE.red;
+                const syncedAt = run.last_synced_at || run.created_at;
+                return (
+                  <tr key={run.id}>
+                    <td>
+                      <div className="ld-dataset-name">{run.project_name}</div>
+                      <div className="ld-dataset-sub">{datasetSubtitle(run)}</div>
+                    </td>
+                    <td>
+                      <SourceBadge platform={run.source_config?.platform} />
+                    </td>
+                    <td className="tabular-nums ld-rows-cell">
+                      {Number(run.total_rows || 0).toLocaleString()} rows
+                    </td>
+                    <td>
+                      <div className="ld-score-cell">
+                        <strong className="ld-score-pct tabular-nums">
+                          {Number(run.readiness_score).toFixed(1)}%
+                        </strong>
+                        <span className={`ld-badge ${gate.cls}`}>{gate.label}</span>
+                      </div>
+                    </td>
+                    <td className="ld-synced-cell tabular-nums" title={syncedAt ? new Date(syncedAt).toLocaleString() : ""}>
+                      {timeAgo(syncedAt)}
+                    </td>
+                    <td className="ld-actions-cell">
+                      <div className="ld-actions">
+                        <RefreshButton
+                          run={run}
+                          hideTimestamp
+                          onRefreshed={(data) => {
+                            setNotice({
+                              ok: true,
+                              text: data?.message || `${run.project_name} is up to date.`,
+                            });
+                            onRefreshList?.();
+                          }}
+                          onError={(msg) => setNotice({ ok: false, text: msg })}
+                        />
+                        <Link
+                          href={`/dqa-score?runId=${encodeURIComponent(run.id)}`}
+                          className="ld-open-btn"
+                        >
+                          Open score -&gt;
+                        </Link>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
 
-      <h2 className="active-data-new">Check new data</h2>
+        <div className="ld-footer">
+          <span className="ld-footer-summary">{rangeLabel}</span>
+          <div className="ld-pagination" role="navigation" aria-label="Live datasets pagination">
+            <button
+              type="button"
+              className="ld-page-btn"
+              disabled={safePage <= 1}
+              aria-label="Previous page"
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              ‹
+            </button>
+            <span className="ld-page-num" aria-current="page">
+              {safePage}
+            </span>
+            <button
+              type="button"
+              className="ld-page-btn"
+              disabled={safePage >= totalPages}
+              aria-label="Next page"
+              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            >
+              ›
+            </button>
+          </div>
+        </div>
+      </div>
     </section>
   );
 }

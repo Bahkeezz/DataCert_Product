@@ -19,7 +19,7 @@ function liveRunsQuery(userId) {
   return sql`
     SELECT * FROM (
       SELECT DISTINCT ON (source_config::text)
-        id, project_name, source_config, last_synced_at, created_at,
+        id, project_name, source_config, unique_key_field, last_synced_at, created_at,
         readiness_score, gate_status, total_rows
       FROM dqa_runs
       WHERE user_id = ${userId}::uuid
@@ -94,7 +94,13 @@ export async function GET(request) {
           id: r.id,
           project_name: r.project_name,
           // Only what the page needs; never keys or tokens.
-          source_config: { platform: r.source_config?.platform },
+          source_config: {
+            platform: r.source_config?.platform,
+            sheetName: r.source_config?.sheetName || null,
+            database: r.source_config?.database || null,
+            table: r.source_config?.table || null,
+          },
+          unique_key_field: r.unique_key_field || null,
           last_synced_at: r.last_synced_at,
           created_at: r.created_at,
           readiness_score: Number(r.readiness_score),

@@ -33,7 +33,7 @@ function timeAgo(value) {
  * Manual "Refresh" for checks connected to a live source.
  * Kobo and Athena need a secret each time; it is sent once and never saved.
  */
-export default function RefreshButton({ run, onRefreshed, onError }) {
+export default function RefreshButton({ run, onRefreshed, onError, hideTimestamp = false }) {
   const [busy, setBusy] = useState(false);
   const [askOpen, setAskOpen] = useState(false);
   const [secretA, setSecretA] = useState("");
@@ -106,7 +106,7 @@ export default function RefreshButton({ run, onRefreshed, onError }) {
 
   return (
     <div className="refresh-control no-print">
-      {ago && (
+      {ago && !hideTimestamp && (
         <span className="refresh-ago tabular-nums" title={new Date(run.last_synced_at).toLocaleString()}>
           Last refreshed {ago}
         </span>
