@@ -63,6 +63,12 @@ export async function POST(request) {
     const platform = String(formData.get("platform") || "kobotoolbox").trim();
     const agentType = String(formData.get("agentType") || "both").trim();
     const formNameInput = String(formData.get("formName") || "").trim();
+    if (!formNameInput) {
+      return NextResponse.json(
+        { error: "Enter a form name before checking your form." },
+        { status: 400 }
+      );
+    }
     // Advanced options arrive as "0" when switched off.
     const options = {
       skipLogic: formData.get("checkSkipLogic") !== "0",

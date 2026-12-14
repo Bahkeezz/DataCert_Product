@@ -128,6 +128,7 @@ export default function FormCheckerPage() {
   const [checkSkipLogic, setCheckSkipLogic] = useState(true);
   const [checkCascades, setCheckCascades] = useState(true);
   const [checkRequired, setCheckRequired] = useState(true);
+  const [showAdvanced, setShowAdvanced] = useState(false);
   const formInputRef = useRef(null);
   const rosterInputRef = useRef(null);
   const resultRef = useRef(null);
@@ -175,6 +176,11 @@ export default function FormCheckerPage() {
   async function handleSubmit(event) {
     event.preventDefault();
     setErrorMessage("");
+
+    if (!formName.trim()) {
+      setErrorMessage("Enter a form name before checking your form.");
+      return;
+    }
 
     if (!formFile) {
       setErrorMessage("Upload your draft form (Excel, CSV or JSON) first.");
@@ -304,14 +310,18 @@ export default function FormCheckerPage() {
             </div>
 
             <div className="fcx-field">
-              <label htmlFor="form-name-input">Form name (optional)</label>
+              <label htmlFor="form-name-input">Form name</label>
               <div className="fcx-control fcx-control-plain">
                 <input
                   type="text"
                   id="form-name-input"
+                  required
                   placeholder="e.g. Kano Maize Registration v2"
                   value={formName}
-                  onChange={(e) => setFormName(e.target.value)}
+                  onChange={(e) => {
+                    setFormName(e.target.value);
+                    if (errorMessage) setErrorMessage("");
+                  }}
                 />
               </div>
             </div>
@@ -367,7 +377,6 @@ export default function FormCheckerPage() {
             <div className="fcx-field">
               <div className="fcx-label-row">
                 <span className="fcx-label">Agent list (optional)</span>
-                <span className="fcx-optional">Optional</span>
               </div>
               <div
                 className={`fcx-drop fcx-drop-alt ${dragTarget === "roster" ? "is-dragging" : ""} ${rosterFile ? "has-file" : ""}`}
@@ -406,26 +415,35 @@ export default function FormCheckerPage() {
             </div>
           </div>
 
-          <details className="fcx-advanced">
-            <summary>
-              <span className="fcx-advanced-caret"><Icon name="chevron" size={15} /></span>
+          <div className="fcx-advanced">
+            <button
+              type="button"
+              className="fcx-advanced-trigger"
+              aria-expanded={showAdvanced}
+              onClick={() => setShowAdvanced((v) => !v)}
+            >
+              <span className={`fcx-advanced-caret ${showAdvanced ? "is-open" : ""}`}>
+                <Icon name="chevron" size={15} />
+              </span>
               <span className="fcx-advanced-title">Advanced options (optional)</span>
-            </summary>
-            <div className="fcx-advanced-inline">
-              <label className="fcx-check-inline">
-                <input type="checkbox" checked={checkSkipLogic} onChange={(e) => setCheckSkipLogic(e.target.checked)} />
-                <span>Check skip logic constraints</span>
-              </label>
-              <label className="fcx-check-inline">
-                <input type="checkbox" checked={checkCascades} onChange={(e) => setCheckCascades(e.target.checked)} />
-                <span>Verify cascade choices</span>
-              </label>
-              <label className="fcx-check-inline">
-                <input type="checkbox" checked={checkRequired} onChange={(e) => setCheckRequired(e.target.checked)} />
-                <span>Check required fields</span>
-              </label>
-            </div>
-          </details>
+            </button>
+            {showAdvanced && (
+              <div className="fcx-advanced-inline">
+                <label className="fcx-check-inline">
+                  <input type="checkbox" checked={checkSkipLogic} onChange={(e) => setCheckSkipLogic(e.target.checked)} />
+                  <span>Check skip logic constraints</span>
+                </label>
+                <label className="fcx-check-inline">
+                  <input type="checkbox" checked={checkCascades} onChange={(e) => setCheckCascades(e.target.checked)} />
+                  <span>Verify cascade choices</span>
+                </label>
+                <label className="fcx-check-inline">
+                  <input type="checkbox" checked={checkRequired} onChange={(e) => setCheckRequired(e.target.checked)} />
+                  <span>Check required fields</span>
+                </label>
+              </div>
+            )}
+          </div>
 
           {errorMessage && (
             <div className="inline-error-alert" role="alert">

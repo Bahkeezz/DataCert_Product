@@ -6392,7 +6392,7 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
 .fcx-crumbs { display: flex; gap: 8px; font-size: 13px; color: var(--color-text-muted); margin-bottom: 8px; }
 .fcx-crumbs [aria-current] { color: var(--color-text); font-weight: 500; }
 .fcx-title { font-size: 28px; font-weight: 750; letter-spacing: -0.02em; color: var(--color-text); margin: 0; }
-.fcx-tagline { margin: 6px 0 0; color: var(--color-text-muted); font-size: 14.5px; line-height: 1.5; max-width: 660px; }
+.fcx-tagline { margin: 6px 0 0; color: var(--color-text-muted); font-size: 14.5px; line-height: 1.5; max-width: none; }
 
 .fcx-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: 14px; padding: 24px 26px; box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 24px -16px rgba(15, 23, 42, 0.1); }
 .fcx-card-head { margin-bottom: 18px; }
@@ -6435,11 +6435,11 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
 .fcx-optional { font-size: 10.5px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 3px 8px; border-radius: 6px; background: #F1F5F9; color: var(--color-text-muted); border: 1px solid #E2E8F0; }
 
 .fcx-advanced { border: 1px solid var(--color-border); border-radius: 10px; background: #fff; padding: 12px 16px; }
-.fcx-advanced summary { list-style: none; display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13.5px; }
-.fcx-advanced summary::-webkit-details-marker { display: none; }
+.fcx-advanced-trigger { width: 100%; background: none; border: 0; padding: 0; display: flex; align-items: center; gap: 8px; cursor: pointer; font: inherit; font-size: 13.5px; text-align: left; }
+.fcx-advanced-trigger:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 4px; border-radius: 6px; }
 .fcx-advanced-title { font-weight: 600; color: var(--color-text); }
 .fcx-advanced-caret { display: flex; color: var(--color-text-muted); transition: transform .15s; transform: rotate(-90deg); }
-.fcx-advanced[open] .fcx-advanced-caret { transform: rotate(0deg); }
+.fcx-advanced-caret.is-open { transform: rotate(0deg); }
 .fcx-advanced-inline { display: flex; flex-wrap: wrap; gap: 14px 24px; padding-top: 12px; padding-left: 4px; }
 .fcx-check-inline { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; color: var(--color-text-muted); cursor: pointer; }
 .fcx-check-inline input { width: 15px; height: 15px; accent-color: var(--color-primary); border-radius: 4px; flex: none; }
