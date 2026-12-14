@@ -34,9 +34,9 @@ const CHECKS = [
 ];
 
 const PREVIEW_AGENTS = [
-  { id: "FBA-014", score: "99.2%", tone: "pass", label: "Passed" },
-  { id: "FBA-022", score: "91.5%", tone: "warn", label: "Needs review" },
-  { id: "FBA-031", score: "72.0%", tone: "fail", label: "Fix in field" },
+  { id: "AG-014", score: "99.2%", tone: "pass", label: "Passed" },
+  { id: "AG-022", score: "91.5%", tone: "warn", label: "Needs review" },
+  { id: "AG-031", score: "72.0%", tone: "fail", label: "Fix in field" },
 ];
 
 export default function WelcomeLanding() {

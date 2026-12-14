@@ -63,6 +63,12 @@ export async function POST(request) {
     const platform = String(formData.get("platform") || "kobotoolbox").trim();
     const agentType = String(formData.get("agentType") || "both").trim();
     const formNameInput = String(formData.get("formName") || "").trim();
+    // Advanced options arrive as "0" when switched off.
+    const options = {
+      skipLogic: formData.get("checkSkipLogic") !== "0",
+      cascades: formData.get("checkCascades") !== "0",
+      required: formData.get("checkRequired") !== "0",
+    };
 
     const formFileError = validateUploadedFile(formFile, "Draft form file", {
       emptyMessage:
@@ -109,6 +115,7 @@ export async function POST(request) {
       platform,
       agentType,
       rosterRows,
+      options,
     });
 
     const inserted = await sql`

@@ -10,10 +10,10 @@
 
 **DataCert** is an internal, automated data quality control platform designed to transform how our organization manages both **field data collection** and **internal analytical datasets**.
 
-Instead of discovering errors weeks later during data cleaning and analysis, DataCert shifts Data Quality Assurance **upstream**—auditing and certifying survey forms as **"Field-Ready"** *before* deployment (including verifying that every Kobo, Google, or Zoho form enforces a working Agent-ID gate tied to **FarmEx** or an external enumerator list), running automated **High-Frequency Checks (HFCs)** on incoming field data and internal datasets, generating concrete **FBA / Enumerator Error Reports**, and producing official **Payment Clearance Reports** for Operations and Finance. Before any dataset reaches a Data Analyst—whether from the field or from internal systems like **Athena** or **Zoho Sheet**—the platform assigns a standardized **DQA Readiness Score**, ensuring that analysis is only performed on verified, clean data.
+Instead of discovering errors weeks later during data cleaning and analysis, DataCert shifts Data Quality Assurance **upstream**—auditing and certifying survey forms as **"Field-Ready"** *before* deployment (including verifying that every Kobo, Google, or Zoho form enforces a working Agent-ID gate tied to **FarmEx** or an external enumerator list), running automated **High-Frequency Checks (HFCs)** on incoming field data and internal datasets, generating concrete **Agent / Enumerator Error Reports**, and producing official **Payment Clearance Reports** for Operations and Finance. Before any dataset reaches a Data Analyst—whether from the field or from internal systems like **Athena** or **Zoho Sheet**—the platform assigns a standardized **DQA Readiness Score**, ensuring that analysis is only performed on verified, clean data.
 
 ### Who It’s For
-M&E Officers, Data Analysts, and Operations Managers (ages 26–40) managing teams of **Internal Farmer Business Associates (FBAs)**—who are profiled on **FarmEx**—as well as **External Enumerators** (referred/ad-hoc survey agents onboarded via Excel lists), collecting field survey data across rural communities using **KoboToolbox**, **Google Forms**, and **Zoho Forms**, plus analysts evaluating internal datasets from **Athena** and **Zoho Sheet**.
+M&E Officers, Data Analysts, and Operations Managers (ages 26–40) managing teams of **internal field agents**—who are profiled on **FarmEx**—as well as **External Enumerators** (referred/ad-hoc survey agents onboarded via Excel lists), collecting field survey data across rural communities using **KoboToolbox**, **Google Forms**, and **Zoho Forms**, plus analysts evaluating internal datasets from **Athena** and **Zoho Sheet**.
 
 ---
 
@@ -22,7 +22,7 @@ M&E Officers, Data Analysts, and Operations Managers (ages 26–40) managing tea
 Currently, our field data collection and verification process relies on manual CSV/Excel exports, repetitive formulas, and post-collection cleaning. This creates major operational bottlenecks across every survey and reporting cycle:
 
 1. **Delayed Error Detection:** Incomplete, inconsistent, or fabricated farmer survey data is typically discovered *after* agents have left the field and data analysis begins.
-2. **Broken Longitudinal Agent Linkage (Unconstrained Agent IDs):** Because agents conduct multiple activities across different Kobo, Google, and Zoho forms, allowing an open free-text agent phone/email field lets agents type personal or alternate numbers that do not match their **FarmEx** profile (for internal FBAs) or onboarding list (for external enumerators). Once collected with a mismatched ID, that dataset cannot be linked back to **FarmEx** to track an agent’s activity history over time.
+2. **Broken Longitudinal Agent Linkage (Unconstrained Agent IDs):** Because agents conduct multiple activities across different Kobo, Google, and Zoho forms, allowing an open free-text agent phone/email field lets agents type personal or alternate numbers that do not match their **FarmEx** profile (for internal agents) or onboarding list (for external enumerators). Once collected with a mismatched ID, that dataset cannot be linked back to **FarmEx** to track an agent’s activity history over time.
 3. **Recurring Field Data Errors:**
    * **Duplicate / fabricated farmers:** Different farmer names submitted with the exact same phone number and identical details to rush through tasks.
    * **Invalid Nigerian phone numbers:** Numbers with wrong digit counts (not 10–11 digits), fake patterns (e.g., `080900000`), or invalid network prefixes.
@@ -53,7 +53,7 @@ To align the product with international Monitoring & Evaluation (M&E) best pract
 Before any survey is deployed to the field—whether built in **KoboToolbox**, **Google Forms**, or **Zoho Forms**—M&E officers submit the draft form (e.g., XLSForm or exported form schema and gating condition) to DataCert. DataCert runs automated checks and issues a formal **Field-Ready** or **Blocked** verdict:
 
 * **Agent-ID Gate & Cascade Verification (Hard Blocker — Internal FarmEx & External Enumerators):**
-  * Verifies that the form captures a required **Agent Unique ID** (`Phone Number` or `Email Address`) and does **not** allow open, unconstrained free-text entry—preserving longitudinal activity linkage back to **FarmEx** (for internal FBAs) or the external onboarding roster (for external enumerators).
+  * Verifies that the form captures a required **Agent Unique ID** (`Phone Number` or `Email Address`) and does **not** allow open, unconstrained free-text entry—preserving longitudinal activity linkage back to **FarmEx** (for internal agents) or the external onboarding roster (for external enumerators).
   * Supports **any valid gating mechanism** across Kobo, Google Forms, and Zoho Forms: external CSV / `pulldata()` cascade, inline validation condition / `constraint` / `relevant` rule listing approved agent IDs, or a constrained dropdown / option list mapping approved agents to their FarmEx or external phone/email.
   * **Form-Only Condition Verification (No Roster Upload Required):** Works using the form and its gating condition alone—DataCert tests the blocking logic (valid listed ID unlocks the form; unlisted/arbitrary ID is blocked from proceeding to the next question).
   * **Optional Roster Typo/Freshness Check:** If the M&E officer optionally uploads a **FarmEx** export or external Excel roster during audit, DataCert additionally confirms that every agent phone/email inside the form's cascade or condition matches the roster with zero typos.
@@ -122,7 +122,7 @@ $$\text{DQA Readiness Score} = (w_1 D_1) + (w_2 D_2) + (w_3 D_3) + (w_4 D_4) + (
   * **Cleared with Exception (Approved):** All flagged rows resolved via Archive & Replace or logged Overlook / Exception notes (`0` open flags).
   * **Needs Review (Yellow):** Score `80%` to threshold (`97.9%` or `94.9%`) with minor gaps awaiting M&E review or exception sign-off.
   * **On Hold / Paused (Red):** Score `< 80%` or contains Integrity flags (duplicate keys, speeding, GPS anomalies). Stipend is paused until resolved.
-* **FBA / Enumerator Error Reports:** When errors cannot be overlooked, the system generates a printable/shareable report grouped by agent showing the exact farmer rows that failed and why. The tracking M&E officer sends this directly to the agent in the field. **Stipends/commissions are paused** until errors are resolved.
+* **Agent / Enumerator Error Reports:** When errors cannot be overlooked, the system generates a printable/shareable report grouped by agent showing the exact farmer rows that failed and why. The tracking M&E officer sends this directly to the agent in the field. **Stipends/commissions are paused** until errors are resolved.
 * **Archive & Replace (No Duplicates):** When an agent returns to the field and submits corrected data, the system **archives/quarantines** the old rejected submission (linked by Unique ID, Farmer Phone, or Email) rather than permanently erasing audit history, replacing it with the clean submission so every respondent remains unique and is never double-counted.
 * **Filtered Payment Clearance Report (M&E -> Operations -> Finance):** M&E can filter the registry (e.g., slice to **Cleared Only** across 30 of 50 agents) and print a clean, official **Payment Clearance Report** ready to attach directly to Finance payment vouchers.
 
@@ -131,7 +131,7 @@ $$\text{DQA Readiness Score} = (w_1 D_1) + (w_2 D_2) + (w_3 D_3) + (w_4 D_4) + (
 * **Back-Check Module ($10\%$ Target):** Automatically selects a random $10\%$ sample of each agent’s completed interviews, generates a shortened benchmark form, and compares incoming back-check answers against the original submissions to calculate the **Accuracy ($D_6$) Match Rate** per agent.
 
 ### 4.7 "Ask the Data" AI Chat Page
-A built-in conversational page where M&E officers, analysts, and Operations managers can ask plain-English questions about any uploaded or connected dataset (e.g., *"Which FBAs had the most phone number errors this week?"* or *"Summarize the key themes in the open-ended farmer feedback"*) and receive instant answers without writing Excel formulas.
+A built-in conversational page where M&E officers, analysts, and Operations managers can ask plain-English questions about any uploaded or connected dataset (e.g., *"Which agents had the most phone number errors this week?"* or *"Summarize the key themes in the open-ended farmer feedback"*) and receive instant answers without writing Excel formulas.
 
 ---
 
@@ -142,7 +142,7 @@ A built-in conversational page where M&E officers, analysts, and Operations mana
 | **M&E Officer (Admin)** | Audits and certifies draft forms as **Field-Ready** pre-deployment (verifying the Agent-ID gate/cascade for Kobo, Google, or Zoho forms), connects Kobo/form/upload data, configures DQA rules and scoring mode (Option A or B), reviews Readiness Scores, uses the Overlook option when appropriate, sends Agent Error Reports, approves Archive/Replace submissions, and prints Payment Clearance Reports. |
 | **Data Analyst** | Runs pre-analysis DQA checks on both field surveys and internal datasets (**Athena**, **Zoho Sheet**), verifies Readiness Scores before starting analysis, and downloads clean, deduplicated datasets with quarantined errors stripped out. |
 | **Field Supervisor** | Views error reports for their assigned region/team, conducts and logs live **$20\%$ Spot Checks**, and coordinates **$10\%$ Back Checks**. |
-| **Field Agent — Internal FBA (FarmEx-profiled) & External Enumerator (Excel-rostered)** | Enters their gated unique ID (phone number or email) on certified forms, receives itemized error reports for their own flagged submissions, returns to the field to verify/re-collect accurate data, and submits clean replacements to unlock stipend/commission clearance. |
+| **Field Agent — Internal agent (FarmEx-profiled) & External Enumerator (Excel-rostered)** | Enters their gated unique ID (phone number or email) on certified forms, receives itemized error reports for their own flagged submissions, returns to the field to verify/re-collect accurate data, and submits clean replacements to unlock stipend/commission clearance. |
 | **Operations & Finance** | Receives the official printable **Payment Clearance Report** from M&E as verified proof to process stipends and commissions. |
 
 ---
@@ -170,7 +170,7 @@ To avoid scope creep and deliver measurable value quickly, development is struct
 * Automated 6-Dimension DQA Engine with exact formulas ($D_1$–$D_6$) and configurable Overall Score (Option A / Option B + N/A auto-scaling).
 * Flexible DQA Readiness Score dashboard + **Overlook / Override** button.
 * Archive & Replace logic to eliminate double-counting.
-* Printable **FBA / Enumerator Error Reports** and official **Payment Clearance Reports** ($\text{M\&E} \rightarrow \text{Operations} \rightarrow \text{Finance}$).
+* Printable **Agent / Enumerator Error Reports** and official **Payment Clearance Reports** ($\text{M\&E} \rightarrow \text{Operations} \rightarrow \text{Finance}$).
 
 ### Phase 2: Field Verification
 *Goal: Close the loop between digital data checks and physical field reality.*
@@ -215,7 +215,7 @@ To avoid scope creep and deliver measurable value quickly, development is struct
 | # | Coaching Question | Key Product Decision |
 |---|---|---|
 | **1** | What are the top recurring data errors forcing agents back to the field? | Duplicate farmer records (different names, same phone/details), invalid Nigerian phone numbers, missing compulsory fields, bad GPS/field mapping, poor open-ended text, and unconstrained agent phone/email fields breaking **FarmEx** longitudinal linkage. |
-| **2** | How does **FarmEx** relate to DataCert, and are farmers checked against FarmEx? | **FarmEx** profiles internal FBAs (unique ID = phone or email); external enumerators use an Excel onboarding list. DataCert does **not** pull survey data from FarmEx or re-check agents/farmers against FarmEx post-collection (walk-in/training farmers may not be on FarmEx). Instead, DataCert's **Pre-Deployment Form Readiness Gate** verifies that every Kobo, Google, or Zoho form enforces a working Agent-ID cascade/condition/dropdown before deployment—using the form + condition alone, with optional roster upload for typo checking. |
+| **2** | How does **FarmEx** relate to DataCert, and are farmers checked against FarmEx? | **FarmEx** profiles internal agents (unique ID = phone or email); external enumerators use an Excel onboarding list. DataCert does **not** pull survey data from FarmEx or re-check agents/farmers against FarmEx post-collection (walk-in/training farmers may not be on FarmEx). Instead, DataCert's **Pre-Deployment Form Readiness Gate** verifies that every Kobo, Google, or Zoho form enforces a working Agent-ID cascade/condition/dropdown before deployment—using the form + condition alone, with optional roster upload for typo checking. |
 | **3** | Who receives error reports first, and what makes agents act on them? | Reports go to the tracking **M&E Officer**, who notifies the agent in the field. If the agent does not correct the errors, their **stipend/commission is paused** until resolved. |
 | **4** | What is the exact pass/fail line for the DQA Readiness Score? | $95\% - 98\%+$ is the target pass line; $< 80\%$ (e.g., $50\% - 70\%$) signals major issues. The tool must include an **Overlook / Override** option so M&E officers can pass minor, easily fixable gaps (e.g., around $80\%$) when appropriate. |
 | **5** | How are corrected submissions handled without double-counting, and how does payout sign-off work? | Rejected records are **archived/replaced** when clean data arrives so every respondent remains unique (matched via ID, phone, or email). Qualified agents are exported into a printable **Payment Clearance Report** sent from $\text{M\&E} \rightarrow \text{Operations} \rightarrow \text{Finance}$. |

@@ -4,7 +4,31 @@ import { getCurrentUser, unauthorizedResponse } from "../../../lib/auth";
 
 export const dynamic = "force-dynamic";
 
-const LIVE_SOURCES = ["live_link", "kobo_api", "athena_live"];
+// Checks that read from a source DataCert can refresh (same list as RefreshButton).
+const LIVE_PLATFORMS = [
+  "kobotoolbox_api",
+  "google_sheets",
+  "google_forms",
+  "zoho_sheet",
+  "zoho_forms",
+  "athena",
+];
+
+// The latest check for each live source (a source checked twice counts once).
+function liveRunsQuery(userId) {
+  return sql`
+    SELECT * FROM (
+      SELECT DISTINCT ON (source_config::text)
+        id, project_name, source_config, last_synced_at, created_at,
+        readiness_score, gate_status, total_rows
+      FROM dqa_runs
+      WHERE user_id = ${userId}::uuid
+        AND source_config->>'platform' = ANY(${LIVE_PLATFORMS})
+      ORDER BY source_config::text, created_at DESC
+    ) latest
+    ORDER BY COALESCE(last_synced_at, created_at) DESC
+  `;
+}
 
 async function safe(promise, fallback) {
   try {
@@ -29,13 +53,7 @@ async function loadCounts(userId) {
       `,
       [{ n: 0 }]
     ),
-    safe(
-      sql`
-        SELECT COUNT(*)::int AS n FROM dqa_runs
-        WHERE user_id = ${userId}::uuid AND source_type = ANY(${LIVE_SOURCES})
-      `,
-      [{ n: 0 }]
-    ),
+    safe(liveRunsQuery(userId), []),
     safe(
       sql`
         SELECT
@@ -56,7 +74,7 @@ async function loadCounts(userId) {
   const field = latestField[0];
   return {
     pendingForms: pendingForms[0]?.n || 0,
-    liveSources: liveSources[0]?.n || 0,
+    liveSources: liveSources.length,
     readyAgents: field?.ready || 0,
     sentBackAgents: field ? Math.max(0, field.agents - field.ready) : 0,
     paymentRunId: field?.id || null,
@@ -68,8 +86,26 @@ export async function GET(request) {
   if (!user) return unauthorizedResponse();
 
   try {
+    const params = new URL(request.url).searchParams;
+    if (params.get("live") === "1") {
+      const live = await safe(liveRunsQuery(user.id), []);
+      return NextResponse.json({
+        live: live.map((r) => ({
+          id: r.id,
+          project_name: r.project_name,
+          // Only what the page needs; never keys or tokens.
+          source_config: { platform: r.source_config?.platform },
+          last_synced_at: r.last_synced_at,
+          created_at: r.created_at,
+          readiness_score: Number(r.readiness_score),
+          gate_status: r.gate_status,
+          total_rows: r.total_rows,
+        })),
+      });
+    }
+
     const counts = await loadCounts(user.id);
-    if (new URL(request.url).searchParams.get("counts") === "1") {
+    if (params.get("counts") === "1") {
       return NextResponse.json({ counts });
     }
 

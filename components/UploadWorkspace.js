@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { loadAuditDraft, saveAuditDraft } from "../lib/draft-storage";
 import DataSourceSelect from "./DataSourceSelect";
+import ActiveData from "./ActiveData";
 import { autoMinInterviewSeconds } from "../lib/field-behaviour";
 
 const ATHENA_REGIONS = [
@@ -1275,6 +1276,8 @@ export default function UploadWorkspace() {
             <span>{draftNotice}</span>
           </div>
         )}
+
+        {currentStep === 1 && <ActiveData />}
 
         <section
           className="upload-studio-card"

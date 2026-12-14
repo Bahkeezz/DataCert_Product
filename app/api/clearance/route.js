@@ -211,7 +211,7 @@ export async function POST(request) {
       const agents = Array.isArray(run.agent_summaries) ? run.agent_summaries : [];
       if (agents.length === 0) {
         return NextResponse.json(
-          { error: "Cannot generate agent clearance when no Agent/FBA columns are mapped." },
+          { error: "Cannot generate agent clearance when no agent columns are mapped." },
           { status: 400 }
         );
       }

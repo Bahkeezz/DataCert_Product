@@ -1002,7 +1002,7 @@ export default function ClearanceReportPage() {
             >
               <div className="print-only-header">
                 <img src="/logo.svg" alt="DataCert" className="brand-logo" />
-                <span className="gate-badge gate-muted">FBA Correction Sheet</span>
+                <span className="gate-badge gate-muted">Agent Correction Sheet</span>
               </div>
 
               <div className="cert-header">

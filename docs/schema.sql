@@ -3,7 +3,7 @@
 --   1. form_checks      -> MUST 2: Pre-Deployment Form Checker and Field-Ready Gate
 --   2. dqa_runs         -> MUST 1 & MUST 3: Multi-Source Upload, 6-Dimension Readiness Score, and Clearance Summary
 --   3. dimension_scores -> MUST 1: Exact 6-Dimension DQA Percentages and Excel-Verifiable Counts
---   4. flagged_rows     -> MUST 3: Itemized FBA Error Reports, Archive and Replace, and Payment Clearance
+--   4. flagged_rows     -> MUST 3: Itemized Agent Error Reports, Archive and Replace, and Payment Clearance
 
 -- 1. Pre-deployment form readiness checks (MUST 2)
 CREATE TABLE IF NOT EXISTS form_checks (
