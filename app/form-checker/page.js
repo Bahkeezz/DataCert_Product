@@ -406,7 +406,7 @@ export default function FormCheckerPage() {
             </div>
           </div>
 
-          <details className="fcx-advanced" open>
+          <details className="fcx-advanced">
             <summary>
               <span className="fcx-advanced-caret"><Icon name="chevron" size={15} /></span>
               <span className="fcx-advanced-title">Advanced options (optional)</span>
