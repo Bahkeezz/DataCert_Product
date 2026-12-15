@@ -148,6 +148,7 @@ export default function DqaScoreDashboardPage() {
   const [fbSearch, setFbSearch] = useState("");
   const [fbPage, setFbPage] = useState(1);
   const [inspectedBehaviourAgentId, setInspectedBehaviourAgentId] = useState(null);
+  const [fbModalViewMode, setFbModalViewMode] = useState("flagged"); // "flagged" | "all"
   const [resolvedGeoData, setResolvedGeoData] = useState({ points: [], loadedGeos: {} });
 
   // Manual Clear (Overlook) state
@@ -365,6 +366,93 @@ export default function DqaScoreDashboardPage() {
         : null,
     [allBehaviourAgents, inspectedBehaviourAgentId]
   );
+
+  function openBehaviourAgentModal(agent) {
+    if (!agent) return;
+    setInspectedBehaviourAgentId(agent.agent_id);
+    setFbModalViewMode(agent.warning_total > 0 ? "flagged" : "all");
+  }
+
+  const inspectedRespondents = useMemo(() => {
+    if (!inspectedBehaviourAgent) return { all: [], flagged: [] };
+    const BEHAVIOUR_CODES = new Set([
+      "TOO_FAST",
+      "OVERLAP",
+      "ODD_HOURS",
+      "TIME_ORDER",
+      "SAME_SPOT",
+      "SAME_COORDS",
+    ]);
+    const byRow = new Map();
+
+    // 1. Seed from geo_points (gives duration, start time, state/country, respondent key if stored)
+    for (const pt of inspectedBehaviourAgent.geo_points || []) {
+      const codes = (pt.f || []).filter((c) => BEHAVIOUR_CODES.has(c));
+      byRow.set(pt.r, {
+        rowNumber: pt.r,
+        respondentId: pt.k || "",
+        durationSec: pt.d !== null && pt.d !== undefined ? pt.d : null,
+        durationLabel: pt.d !== null && pt.d !== undefined ? fmtSeconds(pt.d) : "",
+        started: pt.t || "--",
+        location: [pt.s, pt.cn].filter(Boolean).join(", ") || `${pt.la}, ${pt.lo}`,
+        codes: new Set(codes),
+      });
+    }
+
+    // 2. Merge flaggedRows for this agent (works even without GPS / field_points)
+    for (const f of flaggedRows) {
+      if (f.agent_id !== inspectedBehaviourAgent.agent_id) continue;
+      if (!BEHAVIOUR_CODES.has(f.error_code)) continue;
+      let entry = byRow.get(f.row_number);
+      if (!entry) {
+        entry = {
+          rowNumber: f.row_number,
+          respondentId: f.unique_key_value || "",
+          durationSec: null,
+          durationLabel: "",
+          started: "--",
+          location: "--",
+          codes: new Set(),
+        };
+        byRow.set(f.row_number, entry);
+      }
+      if (!entry.respondentId && f.unique_key_value) {
+        entry.respondentId = f.unique_key_value;
+      }
+      entry.codes.add(f.error_code);
+      if (!entry.durationLabel && f.error_code === "TOO_FAST" && f.error_message) {
+        const m = String(f.error_message).match(/Interview took ([^.]+)\./i);
+        if (m) entry.durationLabel = m[1].trim();
+      }
+    }
+
+    const list = Array.from(byRow.values())
+      .map((item) => {
+        const issueList = Array.from(item.codes).map(
+          (c) => POINT_FLAG_LABELS[c] || c
+        );
+        const isTooFast =
+          item.codes.has("TOO_FAST") ||
+          (item.durationSec !== null &&
+            fieldSummary?.min_seconds &&
+            item.durationSec < fieldSummary.min_seconds);
+        return {
+          ...item,
+          issueList,
+          isFlagged: issueList.length > 0,
+          isTooFast,
+        };
+      })
+      .sort((a, b) => {
+        if (a.isFlagged !== b.isFlagged) return a.isFlagged ? -1 : 1;
+        return a.rowNumber - b.rowNumber;
+      });
+
+    return {
+      all: list,
+      flagged: list.filter((x) => x.isFlagged),
+    };
+  }, [inspectedBehaviourAgent, flaggedRows, fieldSummary]);
 
   const inspectedBehaviourIndex = inspectedBehaviourAgent
     ? behaviourAgents.findIndex((a) => a.agent_id === inspectedBehaviourAgent.agent_id)
@@ -1191,7 +1279,7 @@ export default function DqaScoreDashboardPage() {
               </div>
 
               <div className="table-scroll-wrap">
-                <table className="audit-table roster-table">
+                <table className="audit-table roster-table fb-activity-table">
                   <thead>
                     <tr>
                       <th scope="col">Name</th>
@@ -1199,21 +1287,18 @@ export default function DqaScoreDashboardPage() {
                       <th scope="col">Location</th>
                       <th scope="col">Status</th>
                       <th scope="col" className="num-col">Interviews</th>
-                      {hasTiming && (
-                        <th scope="col" className="num-col">Average interview time</th>
-                      )}
                       {BEHAVIOUR_COLUMNS.map((c) => (
                         <th key={c.key} scope="col" className="num-col">
                           {c.label}
                         </th>
                       ))}
-                      <th scope="col" className="actions-col">Inspect</th>
+                      <th scope="col" className="actions-col">View</th>
                     </tr>
                   </thead>
                   <tbody>
                     {pagedBehaviourAgents.length === 0 ? (
                       <tr>
-                        <td colSpan={(hasTiming ? 6 : 5) + BEHAVIOUR_COLUMNS.length + 1} className="empty-table-cell">
+                        <td colSpan={5 + BEHAVIOUR_COLUMNS.length + 1} className="empty-table-cell">
                           {allBehaviourAgents.length === 0
                             ? "No timing data."
                             : "No agents match the selected country, state, or filter."}
@@ -1229,7 +1314,7 @@ export default function DqaScoreDashboardPage() {
                           <tr
                             key={a.agent_id}
                             className={`clickable-row ${isInspecting ? "row-selected" : ""}`}
-                            onClick={() => setInspectedBehaviourAgentId(a.agent_id)}
+                            onClick={() => openBehaviourAgentModal(a)}
                           >
                             <td>
                               <span className="agent-id">
@@ -1252,18 +1337,6 @@ export default function DqaScoreDashboardPage() {
                               </span>
                             </td>
                             <td className="num-col tabular-nums">{fb.interviews}</td>
-                            {hasTiming && (
-                              <td
-                                className={`num-col tabular-nums ${
-                                  fb.median_seconds !== null &&
-                                  fb.median_seconds < fieldSummary.min_seconds
-                                    ? "fb-cell-hot"
-                                    : ""
-                                }`}
-                              >
-                                {fmtSeconds(fb.median_seconds)}
-                              </td>
-                            )}
                             {BEHAVIOUR_COLUMNS.map((c) => (
                               <td
                                 key={c.key}
@@ -1286,14 +1359,14 @@ export default function DqaScoreDashboardPage() {
                               <div className="action-bar" style={{ justifyContent: "flex-end", gap: "6px" }}>
                                 <button
                                   type="button"
-                                  className={isInspecting ? "secondary-btn" : "neutral-btn"}
-                                  onClick={() => setInspectedBehaviourAgentId(a.agent_id)}
+                                  className={`${isInspecting ? "secondary-btn" : "neutral-btn"} fb-view-btn`}
+                                  onClick={() => openBehaviourAgentModal(a)}
                                 >
-                                  {isInspecting ? "Viewing" : "Inspect"}
+                                  {isInspecting ? "Viewing" : "View"}
                                 </button>
                                 <Link
                                   href={`/clearance?runId=${activeRun.id}&agentId=${encodeURIComponent(a.agent_id)}&from=dqa-score&tab=field_behaviour`}
-                                  className="neutral-btn row-actions-btn"
+                                  className="neutral-btn row-actions-btn fb-view-btn"
                                 >
                                   Review -&gt;
                                 </Link>
@@ -1390,11 +1463,8 @@ export default function DqaScoreDashboardPage() {
                     <p className="page-tagline tabular-nums">
                       {inspectedBehaviourAgent.location_label} ·{" "}
                       {inspectedBehaviourAgent.field_behaviour.interviews} interviews
-                      {hasTiming &&
-                      inspectedBehaviourAgent.field_behaviour.median_seconds !== null
-                        ? ` · Avg time ${fmtSeconds(
-                            inspectedBehaviourAgent.field_behaviour.median_seconds
-                          )}`
+                      {hasTiming && fieldSummary?.min_seconds
+                        ? ` · Minimum allowed: ${fmtSeconds(fieldSummary.min_seconds)}`
                         : ""}
                     </p>
                   </div>
@@ -1407,8 +1477,8 @@ export default function DqaScoreDashboardPage() {
                       aria-label="Previous person"
                       onClick={() => {
                         if (inspectedBehaviourIndex > 0) {
-                          setInspectedBehaviourAgentId(
-                            behaviourAgents[inspectedBehaviourIndex - 1].agent_id
+                          openBehaviourAgentModal(
+                            behaviourAgents[inspectedBehaviourIndex - 1]
                           );
                         }
                       }}
@@ -1428,8 +1498,8 @@ export default function DqaScoreDashboardPage() {
                           inspectedBehaviourIndex >= 0 &&
                           inspectedBehaviourIndex < behaviourAgents.length - 1
                         ) {
-                          setInspectedBehaviourAgentId(
-                            behaviourAgents[inspectedBehaviourIndex + 1].agent_id
+                          openBehaviourAgentModal(
+                            behaviourAgents[inspectedBehaviourIndex + 1]
                           );
                         }
                       }}
@@ -1494,64 +1564,114 @@ export default function DqaScoreDashboardPage() {
                     </Link>
                   </div>
 
-                  {inspectedBehaviourAgent.geo_points.length > 0 ? (
-                    <div className="dim-breakdown-card">
-                      <div className="table-card-header">
-                        <h3 className="card-subheading">
-                          Recorded Interviews ({inspectedBehaviourAgent.geo_points.length})
-                        </h3>
-                        {inspectedBehaviourAgent.geo_points.length > 100 && (
-                          <span className="page-tagline">Showing first 100 entries</span>
-                        )}
-                      </div>
-                      <div className="table-scroll-wrap">
-                        <table className="audit-table">
-                          <thead>
-                            <tr>
-                              <th scope="col">Row #</th>
-                              <th scope="col">Location</th>
-                              <th scope="col">Started</th>
-                              <th scope="col">Duration</th>
-                              <th scope="col">Status</th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {inspectedBehaviourAgent.geo_points.slice(0, 100).map((pt) => {
-                              const issues = (pt.f || []).map(
-                                (c) => POINT_FLAG_LABELS[c] || c
-                              );
-                              const place = [pt.s, pt.cn].filter(Boolean).join(", ");
-                              return (
-                                <tr key={`${pt.r}-${pt.la}-${pt.lo}`}>
-                                  <td className="row-num-cell">#{pt.r}</td>
-                                  <td>{place || `${pt.la}, ${pt.lo}`}</td>
-                                  <td className="tabular-nums">{pt.t || "--"}</td>
-                                  <td className="tabular-nums">
-                                    {pt.d !== null && pt.d !== undefined
-                                      ? fmtSeconds(pt.d)
-                                      : "--"}
-                                  </td>
-                                  <td>
-                                    {issues.length > 0 ? (
-                                      <span className="gate-badge gate-yellow">
-                                        {issues.join(", ")}
-                                      </span>
-                                    ) : (
-                                      <span className="gate-badge gate-green">
-                                        No warnings
-                                      </span>
-                                    )}
-                                  </td>
+                  {inspectedRespondents.all.length > 0 ? (
+                    (() => {
+                      const activeRows =
+                        fbModalViewMode === "flagged" &&
+                        inspectedRespondents.flagged.length > 0
+                          ? inspectedRespondents.flagged
+                          : inspectedRespondents.all;
+                      return (
+                        <div className="dim-breakdown-card">
+                          <div className="table-card-header fb-modal-bar">
+                            <div>
+                              <h3 className="card-subheading">
+                                {fbModalViewMode === "flagged" &&
+                                inspectedRespondents.flagged.length > 0
+                                  ? `Flagged Respondents (${inspectedRespondents.flagged.length})`
+                                  : `Recorded Interviews (${inspectedRespondents.all.length})`}
+                              </h3>
+                            </div>
+
+                            <div className="slicer" role="group" aria-label="Filter modal respondents">
+                              {inspectedRespondents.flagged.length > 0 && (
+                                <button
+                                  type="button"
+                                  aria-pressed={fbModalViewMode === "flagged"}
+                                  className={`slicer-option ${
+                                    fbModalViewMode === "flagged"
+                                      ? "slicer-option-active"
+                                      : ""
+                                  }`}
+                                  onClick={() => setFbModalViewMode("flagged")}
+                                >
+                                  Flagged ({inspectedRespondents.flagged.length})
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                aria-pressed={
+                                  fbModalViewMode === "all" ||
+                                  inspectedRespondents.flagged.length === 0
+                                }
+                                className={`slicer-option ${
+                                  fbModalViewMode === "all" ||
+                                  inspectedRespondents.flagged.length === 0
+                                    ? "slicer-option-active"
+                                    : ""
+                                }`}
+                                onClick={() => setFbModalViewMode("all")}
+                              >
+                                All ({inspectedRespondents.all.length})
+                              </button>
+                            </div>
+                          </div>
+
+                          <div className="table-scroll-wrap">
+                            <table className="audit-table">
+                              <thead>
+                                <tr>
+                                  <th scope="col">Row #</th>
+                                  <th scope="col">Respondent</th>
+                                  <th scope="col">Time spent</th>
+                                  <th scope="col">Location</th>
+                                  <th scope="col">Started</th>
+                                  <th scope="col">Status</th>
                                 </tr>
-                              );
-                            })}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
+                              </thead>
+                              <tbody>
+                                {activeRows.slice(0, 150).map((item) => (
+                                  <tr key={`${item.rowNumber}-${item.respondentId}`}>
+                                    <td className="row-num-cell">#{item.rowNumber}</td>
+                                    <td className="key-cell">
+                                      {item.respondentId || "--"}
+                                    </td>
+                                    <td
+                                      className={`tabular-nums ${
+                                        item.isTooFast ? "fb-dur-hot" : ""
+                                      }`}
+                                    >
+                                      {item.durationLabel || "--"}
+                                      {item.isTooFast && fieldSummary?.min_seconds ? (
+                                        <span className="fb-dur-bench">
+                                          (min {fmtSeconds(fieldSummary.min_seconds)})
+                                        </span>
+                                      ) : null}
+                                    </td>
+                                    <td>{item.location}</td>
+                                    <td className="tabular-nums">{item.started}</td>
+                                    <td>
+                                      {item.issueList.length > 0 ? (
+                                        <span className="gate-badge gate-yellow">
+                                          {item.issueList.join(", ")}
+                                        </span>
+                                      ) : (
+                                        <span className="gate-badge gate-green">
+                                          No warnings
+                                        </span>
+                                      )}
+                                    </td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      );
+                    })()
                   ) : (
                     <p className="page-tagline">
-                      No GPS points were recorded for this person, though timing metrics above were scored across all {inspectedBehaviourAgent.field_behaviour.interviews} interviews.
+                      No respondent timing rows were flagged for this person across {inspectedBehaviourAgent.field_behaviour.interviews} interviews.
                     </p>
                   )}
                 </div>
