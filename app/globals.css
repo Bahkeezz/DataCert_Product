@@ -6640,7 +6640,7 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
 }
 
 /* ---------- Quality score redesign (dqs-) ---------- */
-.app-canvas-inner:has(> .dqs-shell) { max-width: none; }
+.app-canvas-inner:has(> .dqs-shell) { max-width: 1260px; }
 .dqs-shell { gap: 18px; }
 .dqs-header-wrap { display: flex; flex-direction: column; gap: 4px; }
 .dqs-topbar {
@@ -7124,17 +7124,17 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
 }
 .fb-activity-table th,
 .fb-activity-table td {
-  padding: 10px 8px;
-  font-size: 13px;
+  padding: 11px 10px;
+  font-size: 13.5px;
 }
 .fb-activity-table th {
-  font-size: 12px;
+  font-size: 12.5px;
   white-space: nowrap;
 }
 .fb-view-btn {
-  padding: 5px 10px;
-  font-size: 12.5px;
-  min-height: 30px;
+  padding: 6px 14px;
+  font-size: 13px;
+  min-height: 34px;
 }
 .fb-dur-hot {
   color: #B45309;

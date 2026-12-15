@@ -457,10 +457,12 @@ export default function DqaScoreDashboardPage() {
   const inspectedBehaviourIndex = inspectedBehaviourAgent
     ? behaviourAgents.findIndex((a) => a.agent_id === inspectedBehaviourAgent.agent_id)
     : -1;
-  const openFlags = useMemo(
-    () => flaggedRows.filter((f) => f.resolution_status === "open"),
-    [flaggedRows]
-  );
+  const openFlags = useMemo(() => {
+    const LEGACY_REMOVED_CODES = new Set(["BACK_TO_BACK", "IMPOSSIBLE_TRAVEL"]);
+    return flaggedRows.filter(
+      (f) => f.resolution_status === "open" && !LEGACY_REMOVED_CODES.has(f.error_code)
+    );
+  }, [flaggedRows]);
 
   // Group open flagged rows by agent (even if unmapped, group under Dataset so user can act/clear)
   const flaggedAgentGroups = useMemo(() => {
@@ -1243,7 +1245,7 @@ export default function DqaScoreDashboardPage() {
                     {[
                       { key: "all", label: `All (${fbCounts.all})` },
                       { key: "warnings", label: `With warnings (${fbCounts.warnings})` },
-                      { key: "passed", label: `Passed (${fbCounts.passed})` },
+                      { key: "passed", label: `No warnings (${fbCounts.passed})` },
                     ].map((opt) => (
                       <button
                         key={opt.key}
@@ -1292,7 +1294,9 @@ export default function DqaScoreDashboardPage() {
                           {c.label}
                         </th>
                       ))}
-                      <th scope="col" className="actions-col">View</th>
+                      <th scope="col" className="actions-col">
+                        <span className="sr-only">Actions</span>
+                      </th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1333,7 +1337,7 @@ export default function DqaScoreDashboardPage() {
                                   a.warning_total === 0 ? "gate-green" : "gate-yellow"
                                 }`}
                               >
-                                {a.warning_total === 0 ? "Passed" : "Warnings"}
+                                {a.warning_total === 0 ? "No warnings" : "Warnings"}
                               </span>
                             </td>
                             <td className="num-col tabular-nums">{fb.interviews}</td>
@@ -1356,21 +1360,13 @@ export default function DqaScoreDashboardPage() {
                               className="actions-col"
                               onClick={(e) => e.stopPropagation()}
                             >
-                              <div className="action-bar" style={{ justifyContent: "flex-end", gap: "6px" }}>
-                                <button
-                                  type="button"
-                                  className={`${isInspecting ? "secondary-btn" : "neutral-btn"} fb-view-btn`}
-                                  onClick={() => openBehaviourAgentModal(a)}
-                                >
-                                  {isInspecting ? "Viewing" : "View"}
-                                </button>
-                                <Link
-                                  href={`/clearance?runId=${activeRun.id}&agentId=${encodeURIComponent(a.agent_id)}&from=dqa-score&tab=field_behaviour`}
-                                  className="neutral-btn row-actions-btn fb-view-btn"
-                                >
-                                  Review -&gt;
-                                </Link>
-                              </div>
+                              <button
+                                type="button"
+                                className={`${isInspecting ? "secondary-btn" : "neutral-btn"} fb-view-btn`}
+                                onClick={() => openBehaviourAgentModal(a)}
+                              >
+                                {isInspecting ? "Viewing" : "View"}
+                              </button>
                             </td>
                           </tr>
                         );
@@ -1451,7 +1447,7 @@ export default function DqaScoreDashboardPage() {
                         }`}
                       >
                         {inspectedBehaviourAgent.warning_total === 0
-                          ? "Passed (0 warnings)"
+                          ? "No warnings (0)"
                           : `${inspectedBehaviourAgent.warning_total} warnings`}
                       </span>
                       {inspectedBehaviourAgent.agent_contact && (

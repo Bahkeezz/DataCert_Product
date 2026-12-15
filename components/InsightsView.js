@@ -131,7 +131,10 @@ export default function InsightsView({ run, agents, flaggedRows, dimensions, pas
 
   /* ---- Per-row and per-agent facts ---- */
   const facts = useMemo(() => {
-    const open = flaggedRows.filter((f) => f.resolution_status === "open");
+    const LEGACY_REMOVED_CODES = new Set(["BACK_TO_BACK", "IMPOSSIBLE_TRAVEL"]);
+    const open = flaggedRows.filter(
+      (f) => f.resolution_status === "open" && !LEGACY_REMOVED_CODES.has(f.error_code)
+    );
     const rowDims = new Map(); // row_number -> Set(dimension)
     const agentOpen = new Map(); // agent_id -> { count, integrity, dims: {dim: Set(rows)}, rows:Set }
     for (const f of open) {
@@ -745,7 +748,7 @@ export default function InsightsView({ run, agents, flaggedRows, dimensions, pas
           </div>
           {level && (
             <div className="seq-legend" aria-label="Map key">
-              {[`Below ${bins[0]}%`, `${bins[0]}–${bins[1]}%`, `${bins[1]}–${bins[2]}%`, `${bins[2]}–${bins[3]}%`, `${bins[3]}% +`].map((t, i) => (
+              {[`Below ${bins[0]}%`, `${bins[0]}-${bins[1]}%`, `${bins[1]}-${bins[2]}%`, `${bins[2]}-${bins[3]}%`, `${bins[3]}% +`].map((t, i) => (
                 <span key={t} className="sw">
                   <i style={{ background: SEQ[i] }} />
                   {t}
@@ -825,7 +828,7 @@ export default function InsightsView({ run, agents, flaggedRows, dimensions, pas
                             onMouseMove={move}
                             onMouseLeave={hide}
                           >
-                            {p < 0.05 ? "–" : `${p.toFixed(1)}%`}
+                            {p < 0.05 ? "--" : `${p.toFixed(1)}%`}
                           </td>
                         );
                       })}
@@ -836,7 +839,7 @@ export default function InsightsView({ run, agents, flaggedRows, dimensions, pas
             </table>
           </div>
           <div className="seq-legend" aria-label="Grid key">
-            {["Under 2%", "2–4%", "4–7%", "7–10%", "10% +"].map((t, i) => (
+            {["Under 2%", "2-4%", "4-7%", "7-10%", "10% +"].map((t, i) => (
               <span key={t} className="sw">
                 <i style={{ background: ISEQ[i] }} />
                 {t}
@@ -941,7 +944,7 @@ export default function InsightsView({ run, agents, flaggedRows, dimensions, pas
                         <td className="num-col tabular-nums">
                           <strong>{fmtPct(ag.score)}</strong>
                         </td>
-                        <td>{top ? top.label : "–"}</td>
+                        <td>{top ? top.label : "--"}</td>
                         <td>
                           <span className={`status-pill status-pill-${PILL[ag.status]}`}>
                             <span className="status-dot" aria-hidden="true" />

@@ -33,8 +33,12 @@ const CATEGORY_BADGES = {
   return_to_field: { label: "Send back to field", cls: "gate-red" },
 };
 
+const LEGACY_REMOVED_CODES = new Set(["BACK_TO_BACK", "IMPOSSIBLE_TRAVEL"]);
+
 function classifyTabAgent(agent, allFlags, thresholdPct) {
-  const agentFlags = allFlags.filter((f) => f.agent_id === agent.agent_id);
+  const agentFlags = allFlags.filter(
+    (f) => f.agent_id === agent.agent_id && !LEGACY_REMOVED_CODES.has(f.error_code)
+  );
   const openFlags = agentFlags.filter((f) => f.resolution_status === "open");
   const resolvedFlags = agentFlags.filter((f) => f.resolution_status !== "open");
   const hasIntegrity =
