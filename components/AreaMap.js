@@ -77,11 +77,24 @@ export default function AreaMap({ cc, level, state = null, highlight = null, are
     let cancelled = false;
     (async () => {
       let geo;
+      let effectiveLevel = level === 2 ? 2 : 1;
+      let effectiveHighlight = highlight;
       try {
-        geo = await loadGeo(cc, level === 2 ? 2 : 1);
+        geo = await loadGeo(cc, effectiveLevel);
       } catch {
-        if (!cancelled) setError("The map couldn't load. Check your internet connection.");
-        return;
+        if (effectiveLevel === 2) {
+          try {
+            geo = await loadGeo(cc, 1);
+            effectiveLevel = 1;
+            effectiveHighlight = state || highlight;
+          } catch {
+            if (!cancelled) setError("The map couldn't load. Check your internet connection.");
+            return;
+          }
+        } else {
+          if (!cancelled) setError("The map couldn't load. Check your internet connection.");
+          return;
+        }
       }
       if (cancelled || !mapRef.current) return;
       const L = LRef.current;
@@ -91,14 +104,14 @@ export default function AreaMap({ cc, level, state = null, highlight = null, are
         layerRef.current = null;
       }
       const features =
-        level === 2 ? geo.features.filter((f) => f.properties.state === state) : geo.features;
+        effectiveLevel === 2 ? geo.features.filter((f) => f.properties.state === state) : geo.features;
       const styleFor = (f) => {
         const name = f.properties.name;
-        if (highlight) {
+        if (effectiveHighlight) {
           return {
             color: "#fff",
             weight: 1,
-            fillColor: name === highlight ? "#206542" : NODATA,
+            fillColor: name === effectiveHighlight ? "#206542" : NODATA,
             fillOpacity: 1,
           };
         }
@@ -113,7 +126,7 @@ export default function AreaMap({ cc, level, state = null, highlight = null, are
           style: styleFor,
           onEachFeature: (f, l) => {
             const name = f.properties.name;
-            const s = highlight ? null : styleRef.current?.(name);
+            const s = effectiveHighlight ? null : styleRef.current?.(name);
             l.bindTooltip(s?.tip || `<b>${escapeHtml(name)}</b><br>No data in this check`, {
               sticky: true,
               className: "area-tip",
@@ -135,9 +148,13 @@ export default function AreaMap({ cc, level, state = null, highlight = null, are
       ).addTo(map);
       layerRef.current = layer;
 
-      const inData = features.filter((f) => (highlight ? f.properties.name === highlight : styleRef.current?.(f.properties.name)));
+      const inData = features.filter((f) =>
+        effectiveHighlight ? f.properties.name === effectiveHighlight : styleRef.current?.(f.properties.name)
+      );
       const fitLayer =
-        level === 2 || inData.length === 0 ? layer : L.geoJSON({ type: "FeatureCollection", features: inData });
+        effectiveLevel === 2 || inData.length === 0
+          ? layer
+          : L.geoJSON({ type: "FeatureCollection", features: inData });
       const bounds = fitLayer.getBounds();
       if (bounds.isValid()) map.fitBounds(bounds.pad(level === 2 ? 0.04 : 0.3));
     })();

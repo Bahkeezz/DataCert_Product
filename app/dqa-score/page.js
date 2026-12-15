@@ -6,7 +6,7 @@ import ExportMenu from "../../components/ExportMenu";
 import RefreshButton from "../../components/RefreshButton";
 import CleanupGuide from "../../components/CleanupGuide";
 import InsightsView from "../../components/InsightsView";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   buildAgentErrorMessage,
   DIMENSION_HELP,
@@ -15,7 +15,28 @@ import {
   groupFlagsByDimension,
 } from "../../lib/report-utils";
 
+import { resolveFieldPoints } from "../../lib/geo/resolve-points";
+import { COUNTRIES } from "../../lib/geo/countries";
+
 const PAGE_SIZE = 25;
+
+const VALID_SUBTABS = new Set([
+  "overview",
+  "flagged_agents",
+  "cleared_agents",
+  "field_behaviour",
+  "insights",
+  "cleanup",
+]);
+
+const POINT_FLAG_LABELS = {
+  TOO_FAST: "Too fast",
+  OVERLAP: "Overlapping",
+  ODD_HOURS: "Odd hours",
+  TIME_ORDER: "End before start",
+  SAME_SPOT: "Same spot",
+  SAME_COORDS: "Copied GPS",
+};
 
 const SOURCE_LABELS = {
   kobotoolbox_api: "KoboToolbox",
@@ -80,7 +101,7 @@ function DimIcon({ tier }) {
 }
 
 function fmtSeconds(totalSeconds) {
-  if (totalSeconds === null || totalSeconds === undefined) return "–";
+  if (totalSeconds === null || totalSeconds === undefined) return "--";
   const secs = Math.max(0, Math.round(Number(totalSeconds) || 0));
   if (secs < 60) return `${secs}s`;
   const m = Math.floor(secs / 60);
@@ -95,16 +116,14 @@ const FieldMap = dynamic(() => import("../../components/FieldMap"), {
 });
 
 const TIMING_COLUMNS = [
-  { key: "too_fast", label: "Too fast" },
-  { key: "back_to_back", label: "Back-to-back" },
-  { key: "overlaps", label: "Overlapping" },
-  { key: "odd_hours", label: "Odd hours" },
+  { key: "too_fast", label: "Too fast", hint: "Below minimum time" },
+  { key: "overlaps", label: "Overlapping", hint: "Started before previous ended" },
+  { key: "odd_hours", label: "Odd hours", hint: "Outside 05:00 to 22:00" },
 ];
 
 const LOCATION_COLUMNS = [
-  { key: "same_spot", label: "Same spot" },
-  { key: "impossible_travel", label: "Impossible travel" },
-  { key: "duplicate_coords", label: "Copied GPS" },
+  { key: "same_spot", label: "Same spot", hint: "60%+ within 50 m" },
+  { key: "duplicate_coords", label: "Copied GPS", hint: "Exact GPS repeat" },
 ];
 
 export default function DqaScoreDashboardPage() {
@@ -114,20 +133,27 @@ export default function DqaScoreDashboardPage() {
   const [isLoading, setIsLoading] = useState(true);
 
 
-  const [activeSubTab, setActiveSubTab] = useState("overview"); // "overview" | "flagged_agents" | "cleared_agents"
+  const [activeSubTab, setActiveSubTab] = useState("overview");
   const [selectedAgentId, setSelectedAgentId] = useState(null);
+  const [flaggedSearch, setFlaggedSearch] = useState("");
+  const [flaggedPage, setFlaggedPage] = useState(1);
+
+  // Field behaviour map + synchronized location/status/agent filters
+  const [fbCountryFilter, setFbCountryFilter] = useState("all");
+  const [fbStateFilter, setFbStateFilter] = useState("all");
+  const [fbAgentFilter, setFbAgentFilter] = useState("all");
+  const [fbMapMode, setFbMapMode] = useState("heat");
+  const [fbMapWarningsOnly, setFbMapWarningsOnly] = useState(false);
+  const [fbStatusFilter, setFbStatusFilter] = useState("all"); // "all" | "warnings" | "passed"
+  const [fbSearch, setFbSearch] = useState("");
+  const [fbPage, setFbPage] = useState(1);
+  const [inspectedBehaviourAgentId, setInspectedBehaviourAgentId] = useState(null);
+  const [resolvedGeoData, setResolvedGeoData] = useState({ points: [], loadedGeos: {} });
 
   // Manual Clear (Overlook) state
   const [clearTarget, setClearTarget] = useState(null); // { mode: "agent" | "row", agentId, rowId? }
   const [clearReason, setClearReason] = useState("");
   const [isBusy, setIsBusy] = useState(false);
-
-  // Bulk Archive & Replace state
-  const [showBulkReplace, setShowBulkReplace] = useState(false);
-  const [replaceAgentId, setReplaceAgentId] = useState("");
-  const [replaceFile, setReplaceFile] = useState(null);
-  const [isDraggingReplace, setIsDraggingReplace] = useState(false);
-  const replaceInputRef = useRef(null);
 
   const [clearedPage, setClearedPage] = useState(1);
   const [printMode, setPrintMode] = useState("full"); // "full" | "individual_agent" | "cleared_list"
@@ -152,6 +178,7 @@ export default function DqaScoreDashboardPage() {
       setDimensions(data.dimensions || []);
       setFlaggedRows(data.flaggedRows || []);
       setClearedPage(1);
+      setFlaggedPage(1);
     } finally {
       setIsLoading(false);
     }
@@ -161,8 +188,26 @@ export default function DqaScoreDashboardPage() {
   const greenThreshold =
     Number(activeRun?.column_mapping?.pass_mark) === 98 ? 98 : 95;
 
+  function selectSubTab(nextTab) {
+    setActiveSubTab(nextTab);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set("tab", nextTab);
+      if (activeRun?.id && !url.searchParams.get("runId")) {
+        url.searchParams.set("runId", String(activeRun.id));
+      }
+      window.history.replaceState(null, "", `${url.pathname}${url.search}`);
+    } catch {
+      /* ignore URL sync error */
+    }
+  }
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
+    const reqTab = params.get("tab");
+    if (reqTab && VALID_SUBTABS.has(reqTab)) {
+      setActiveSubTab(reqTab);
+    }
     loadRun(params.get("runId") || "");
 
     const onAfterPrint = () => setPrintMode("full");
@@ -179,7 +224,6 @@ export default function DqaScoreDashboardPage() {
   );
 
   const hasMappedAgents = agents.length > 0;
-  const [showOnlyWarnings, setShowOnlyWarnings] = useState(true);
   const fieldSummary = activeRun?.column_mapping?.field_behaviour;
   const hasFieldBehaviour = Boolean(fieldSummary?.available);
   // Checks run before the location update only have timing numbers
@@ -195,26 +239,136 @@ export default function DqaScoreDashboardPage() {
     : 0;
   const hasAreas =
     Array.isArray(activeRun?.column_mapping?.areas) && activeRun.column_mapping.areas.length > 0;
-  const fieldPoints = Array.isArray(activeRun?.column_mapping?.field_points)
-    ? activeRun.column_mapping.field_points
-    : [];
+  const fieldPoints = useMemo(
+    () =>
+      Array.isArray(activeRun?.column_mapping?.field_points)
+        ? activeRun.column_mapping.field_points
+        : [],
+    [activeRun]
+  );
+
+  // Lazy-resolve Country & State boundaries for all GPS points (even without Country/State columns)
+  useEffect(() => {
+    let cancelled = false;
+    setFbCountryFilter("all");
+    setFbStateFilter("all");
+    setFbAgentFilter("all");
+    setFbPage(1);
+    setInspectedBehaviourAgentId(null);
+    if (fieldPoints.length === 0) {
+      setResolvedGeoData({ points: [], loadedGeos: {} });
+      return;
+    }
+    setResolvedGeoData({ points: fieldPoints, loadedGeos: {} });
+    resolveFieldPoints(fieldPoints).then((res) => {
+      if (!cancelled) setResolvedGeoData(res);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [fieldPoints]);
+
+  // Build Country/State/point map per agent from resolved GPS points
+  const agentGeoMap = useMemo(() => {
+    const map = new Map();
+    for (const p of resolvedGeoData.points || []) {
+      let rec = map.get(p.a);
+      if (!rec) {
+        rec = { countries: new Set(), states: new Set(), points: [] };
+        map.set(p.a, rec);
+      }
+      if (p.c) rec.countries.add(p.c);
+      if (p.s) rec.states.add(p.s);
+      rec.points.push(p);
+    }
+    return map;
+  }, [resolvedGeoData.points]);
+
   const behaviourWarnings = hasFieldBehaviour
     ? BEHAVIOUR_COLUMNS.reduce((n, c) => n + Number(fieldSummary[c.key] || 0), 0)
     : 0;
-  const behaviourAgents = useMemo(() => {
-    const list = agents
+
+  const allBehaviourAgents = useMemo(() => {
+    return agents
       .filter((a) => a.field_behaviour)
-      .map((a) => ({
-        ...a,
-        warning_total: BEHAVIOUR_COLUMNS.reduce(
+      .map((a) => {
+        const warning_total = BEHAVIOUR_COLUMNS.reduce(
           (n, c) => n + Number(a.field_behaviour[c.key] || 0),
           0
-        ),
-      }))
-      .sort((a, b) => b.warning_total - a.warning_total);
-    return showOnlyWarnings ? list.filter((a) => a.warning_total > 0) : list;
+        );
+        const geoRec = agentGeoMap.get(a.agent_id);
+        const states = geoRec ? Array.from(geoRec.states) : [];
+        const countries = geoRec ? Array.from(geoRec.countries) : [];
+        const countryLabels = countries.map((cc) => COUNTRIES[cc]?.name || cc);
+        const locationLabel =
+          states.length > 0
+            ? `${states.slice(0, 2).join(", ")}${states.length > 2 ? ` +${states.length - 2}` : ""}`
+            : countryLabels.length > 0
+              ? countryLabels.join(", ")
+              : "Location not mapped";
+        return {
+          ...a,
+          warning_total,
+          geo_countries: countries,
+          geo_states: states,
+          geo_points: geoRec ? geoRec.points : [],
+          location_label: locationLabel,
+          location_search: `${states.join(" ")} ${countryLabels.join(" ")}`.toLowerCase(),
+        };
+      })
+      .sort((a, b) => b.warning_total - a.warning_total || (a.agent_name || a.agent_id).localeCompare(b.agent_name || b.agent_id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [agents, showOnlyWarnings, hasTiming, hasLocation]);
+  }, [agents, agentGeoMap, hasTiming, hasLocation]);
+
+  // Apply synchronized map slicers (Country -> State -> Agent)
+  const locationScopedBehaviourAgents = useMemo(() => {
+    return allBehaviourAgents.filter((a) => {
+      if (fbCountryFilter !== "all" && !a.geo_countries.includes(fbCountryFilter)) return false;
+      if (fbStateFilter !== "all" && !a.geo_states.includes(fbStateFilter)) return false;
+      if (fbAgentFilter !== "all" && a.agent_id !== fbAgentFilter) return false;
+      return true;
+    });
+  }, [allBehaviourAgents, fbCountryFilter, fbStateFilter, fbAgentFilter]);
+
+  const fbCounts = useMemo(() => {
+    let warnings = 0;
+    let passed = 0;
+    for (const a of locationScopedBehaviourAgents) {
+      if (a.warning_total > 0) warnings += 1;
+      else passed += 1;
+    }
+    return { all: locationScopedBehaviourAgents.length, warnings, passed };
+  }, [locationScopedBehaviourAgents]);
+
+  const behaviourAgents = useMemo(() => {
+    const q = fbSearch.trim().toLowerCase();
+    return locationScopedBehaviourAgents.filter((a) => {
+      if (fbStatusFilter === "warnings" && a.warning_total === 0) return false;
+      if (fbStatusFilter === "passed" && a.warning_total > 0) return false;
+      if (!q) return true;
+      const hay = `${a.agent_name || ""} ${a.agent_contact || ""} ${a.agent_id || ""} ${a.location_search}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [locationScopedBehaviourAgents, fbStatusFilter, fbSearch]);
+
+  const totalBehaviourPages = Math.max(1, Math.ceil(behaviourAgents.length / PAGE_SIZE));
+  const safeBehaviourPage = Math.min(fbPage, totalBehaviourPages);
+  const pagedBehaviourAgents = behaviourAgents.slice(
+    (safeBehaviourPage - 1) * PAGE_SIZE,
+    safeBehaviourPage * PAGE_SIZE
+  );
+
+  const inspectedBehaviourAgent = useMemo(
+    () =>
+      inspectedBehaviourAgentId
+        ? allBehaviourAgents.find((a) => a.agent_id === inspectedBehaviourAgentId) || null
+        : null,
+    [allBehaviourAgents, inspectedBehaviourAgentId]
+  );
+
+  const inspectedBehaviourIndex = inspectedBehaviourAgent
+    ? behaviourAgents.findIndex((a) => a.agent_id === inspectedBehaviourAgent.agent_id)
+    : -1;
   const openFlags = useMemo(
     () => flaggedRows.filter((f) => f.resolution_status === "open"),
     [flaggedRows]
@@ -232,6 +386,7 @@ export default function DqaScoreDashboardPage() {
         groups.set(key, {
           agent_id: key,
           agent_name: f.agent_name || meta?.agent_name || null,
+          agent_contact: meta?.agent_contact || null,
           total_rows: meta?.total_rows || Number(activeRun?.total_rows || 0),
           score_pct: meta ? Number(meta.score_pct) : null,
           open_flags: [],
@@ -289,30 +444,49 @@ export default function DqaScoreDashboardPage() {
     return Array.isArray(raw) ? raw : [];
   }, [activeRun]);
 
+  const filteredFlaggedGroups = useMemo(() => {
+    const q = flaggedSearch.trim().toLowerCase();
+    if (!q) return flaggedAgentGroups;
+    return flaggedAgentGroups.filter((g) => {
+      const hay = `${g.agent_name || ""} ${g.agent_contact || ""} ${g.agent_id || ""} ${g.dimensions_list.join(" ")}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [flaggedAgentGroups, flaggedSearch]);
+
+  const totalFlaggedPages = Math.max(
+    1,
+    Math.ceil(filteredFlaggedGroups.length / PAGE_SIZE)
+  );
+  const safeFlaggedPage = Math.min(flaggedPage, totalFlaggedPages);
+  const pagedFlaggedGroups = filteredFlaggedGroups.slice(
+    (safeFlaggedPage - 1) * PAGE_SIZE,
+    safeFlaggedPage * PAGE_SIZE
+  );
+
   const selectedAgentGroup = useMemo(
     () =>
-      flaggedAgentGroups.find((g) => g.agent_id === selectedAgentId) ||
-      flaggedAgentGroups[0] ||
-      null,
+      selectedAgentId
+        ? flaggedAgentGroups.find((g) => g.agent_id === selectedAgentId) || null
+        : null,
     [flaggedAgentGroups, selectedAgentId]
   );
 
-  useEffect(() => {
-    if (
-      activeSubTab === "flagged_agents" &&
-      flaggedAgentGroups.length > 0 &&
-      (!selectedAgentId ||
-        !flaggedAgentGroups.some((g) => g.agent_id === selectedAgentId))
-    ) {
-      setSelectedAgentId(flaggedAgentGroups[0].agent_id);
-    }
-  }, [activeSubTab, flaggedAgentGroups, selectedAgentId]);
+  const selectedAgentIndex = selectedAgentGroup
+    ? filteredFlaggedGroups.findIndex((g) => g.agent_id === selectedAgentGroup.agent_id)
+    : -1;
 
   useEffect(() => {
-    if (flaggedAgentGroups.length > 0 && !replaceAgentId) {
-      setReplaceAgentId(flaggedAgentGroups[0].agent_id);
-    }
-  }, [flaggedAgentGroups, replaceAgentId]);
+    if (!selectedAgentGroup && !inspectedBehaviourAgent) return;
+    const onKeyDown = (e) => {
+      if (e.key === "Escape") {
+        setSelectedAgentId(null);
+        setClearTarget(null);
+        setInspectedBehaviourAgentId(null);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedAgentGroup, inspectedBehaviourAgent]);
 
   async function handleManualClearSubmit(event) {
     event.preventDefault();
@@ -349,46 +523,6 @@ export default function DqaScoreDashboardPage() {
           ? `All issues for ${clearTarget.agentId} marked as OK. Scores updated.`
           : "Row marked as OK. Scores updated."
       );
-    } catch {
-      setErrorMessage("We couldn't reach DataCert. Check your internet connection and try again.");
-    } finally {
-      setIsBusy(false);
-    }
-  }
-
-  async function handleBulkArchiveReplace(event) {
-    event.preventDefault();
-    setErrorMessage("");
-    setFeedbackMsg("");
-
-    if (!replaceAgentId || !replaceFile) {
-      setErrorMessage(
-        "Choose an agent and upload their corrected file first."
-      );
-      return;
-    }
-
-    setIsBusy(true);
-    try {
-      const fd = new FormData();
-      fd.append("action", "archive_replace");
-      fd.append("runId", activeRun.id);
-      fd.append("agentId", replaceAgentId);
-      fd.append("file", replaceFile);
-
-      const res = await fetch("/api/clearance", { method: "POST", body: fd });
-      const data = await res.json();
-      if (!res.ok) {
-        setErrorMessage(data.error || "We couldn't accept that file. Check it has the same columns as the original.");
-        return;
-      }
-
-      setActiveRun(data.activeRun);
-      setDimensions(data.dimensions || []);
-      setFlaggedRows(data.flaggedRows || []);
-      setReplaceFile(null);
-      setShowBulkReplace(false);
-      setFeedbackMsg(data.message || "Corrected data accepted. The old rows are saved in the archive.");
     } catch {
       setErrorMessage("We couldn't reach DataCert. Check your internet connection and try again.");
     } finally {
@@ -770,7 +904,7 @@ export default function DqaScoreDashboardPage() {
             role="tab"
             aria-selected={activeSubTab === "overview"}
             className={`dqs-tab ${activeSubTab === "overview" ? "dqs-tab-active" : ""}`}
-            onClick={() => setActiveSubTab("overview")}
+            onClick={() => selectSubTab("overview")}
           >
             <span>Summary</span>
           </button>
@@ -780,7 +914,7 @@ export default function DqaScoreDashboardPage() {
             role="tab"
             aria-selected={activeSubTab === "flagged_agents"}
             className={`dqs-tab ${activeSubTab === "flagged_agents" ? "dqs-tab-active" : ""}`}
-            onClick={() => setActiveSubTab("flagged_agents")}
+            onClick={() => selectSubTab("flagged_agents")}
           >
             <span>Needs fixing</span>
             <span className="dqs-tab-count dqs-count-warn tabular-nums">
@@ -793,7 +927,7 @@ export default function DqaScoreDashboardPage() {
             role="tab"
             aria-selected={activeSubTab === "cleared_agents"}
             className={`dqs-tab ${activeSubTab === "cleared_agents" ? "dqs-tab-active" : ""}`}
-            onClick={() => setActiveSubTab("cleared_agents")}
+            onClick={() => selectSubTab("cleared_agents")}
           >
             <span>{hasMappedAgents ? "Passed agents" : "Passed rows"}</span>
             <span className="dqs-tab-count dqs-count-pass tabular-nums">
@@ -807,7 +941,7 @@ export default function DqaScoreDashboardPage() {
               role="tab"
               aria-selected={activeSubTab === "field_behaviour"}
               className={`dqs-tab ${activeSubTab === "field_behaviour" ? "dqs-tab-active" : ""}`}
-              onClick={() => setActiveSubTab("field_behaviour")}
+              onClick={() => selectSubTab("field_behaviour")}
             >
               <span>Field behaviour</span>
               {behaviourWarnings > 0 && (
@@ -824,7 +958,7 @@ export default function DqaScoreDashboardPage() {
               role="tab"
               aria-selected={activeSubTab === "insights"}
               className={`dqs-tab ${activeSubTab === "insights" ? "dqs-tab-active" : ""}`}
-              onClick={() => setActiveSubTab("insights")}
+              onClick={() => selectSubTab("insights")}
             >
               <span>Insights</span>
             </button>
@@ -836,7 +970,7 @@ export default function DqaScoreDashboardPage() {
               role="tab"
               aria-selected={activeSubTab === "cleanup"}
               className={`dqs-tab ${activeSubTab === "cleanup" ? "dqs-tab-active" : ""}`}
-              onClick={() => setActiveSubTab("cleanup")}
+              onClick={() => selectSubTab("cleanup")}
             >
               <span>Clean-up guide</span>
               {cleanupCount > 0 && (
@@ -850,7 +984,7 @@ export default function DqaScoreDashboardPage() {
 
         {hasMappedAgents && (
           <Link
-            href={`/clearance?runId=${activeRun.id}`}
+            href={`/clearance?runId=${activeRun.id}&from=dqa-score&tab=${activeSubTab}`}
             className="btn-primary-cta dqs-approve-btn"
           >
             Approve payments -&gt;
@@ -884,17 +1018,31 @@ export default function DqaScoreDashboardPage() {
         </section>
       )}
 
-      {/* Field behaviour: speed and timing of interviews */}
+      {/* Field behaviour: speed, timing and location checks */}
       {activeSubTab === "field_behaviour" && hasFieldBehaviour && (
         <section className="workspace-stack no-print" aria-label="Field behaviour">
           <div className="fb-stats">
             {hasTiming && (
-              <div className="fb-stat">
-                <span className="fb-stat-label">Typical interview</span>
-                <strong className="fb-stat-value tabular-nums">
-                  {fmtSeconds(fieldSummary.median_seconds)}
-                </strong>
-              </div>
+              <>
+                <div className="fb-stat fb-stat-bench">
+                  <span className="fb-stat-label">Minimum time allowed</span>
+                  <strong className="fb-stat-value tabular-nums">
+                    {fmtSeconds(fieldSummary.min_seconds)}
+                  </strong>
+                  <span className="fb-stat-hint">
+                    {fieldSummary.min_source === "auto"
+                      ? `Auto benchmark (${fieldSummary.question_count} questions)`
+                      : "Benchmark set at upload"}
+                  </span>
+                </div>
+                <div className="fb-stat">
+                  <span className="fb-stat-label">Average interview time</span>
+                  <strong className="fb-stat-value tabular-nums">
+                    {fmtSeconds(fieldSummary.median_seconds)}
+                  </strong>
+                  <span className="fb-stat-hint">Median time spent</span>
+                </div>
+              </>
             )}
             {BEHAVIOUR_COLUMNS.map((c) => (
               <div
@@ -905,6 +1053,7 @@ export default function DqaScoreDashboardPage() {
                 <strong className="fb-stat-value tabular-nums">
                   {Number(fieldSummary[c.key] || 0)}
                 </strong>
+                <span className="fb-stat-hint">{c.hint}</span>
               </div>
             ))}
           </div>
@@ -912,28 +1061,28 @@ export default function DqaScoreDashboardPage() {
           <p className="fb-rule">
             {hasTiming && (
               <>
-            Shortest allowed interview:{" "}
-            <strong>{fmtSeconds(fieldSummary.min_seconds)}</strong>
-            {fieldSummary.min_source === "auto"
-              ? ` (${fieldSummary.question_count} questions × ${fieldSummary.seconds_per_question}s)`
-              : " (set at upload)"}
-            {" · "}Back-to-back: next interview within 30s{" · "}Field hours: 05:00 to 22:00
-            {!fieldSummary.has_start_end && (
-              <>
-                {" · "}
-                <span className="fb-note">
-                  No start and end times, so back-to-back, overlapping and travel can't be checked
-                </span>
-              </>
-            )}
+                Minimum time allowed:{" "}
+                <strong>{fmtSeconds(fieldSummary.min_seconds)}</strong>
+                {fieldSummary.min_source === "auto"
+                  ? ` (${fieldSummary.question_count} questions × ${fieldSummary.seconds_per_question}s)`
+                  : " (set at upload)"}
+                {" · "}Field hours: 05:00 to 22:00
+                {!fieldSummary.has_start_end && (
+                  <>
+                    {" · "}
+                    <span className="fb-note">
+                      No start and end times, so overlapping interviews cannot be checked
+                    </span>
+                  </>
+                )}
               </>
             )}
             {hasLocation && (
               <>
-                {hasTiming && <br />}
-                Same spot: {fieldSummary.same_spot_share_pct}% or more of an agent's
-                interviews within {fieldSummary.same_spot_radius_m} m{" · "}Impossible
-                travel: faster than {fieldSummary.travel_max_kmh} km/h between interviews
+                {hasTiming && " · "}
+                Same spot: {fieldSummary.same_spot_share_pct}% or more within{" "}
+                {fieldSummary.same_spot_radius_m} m{" · "}Copied GPS: identical
+                coordinates repeated across rows
               </>
             )}
             {hasTiming && !hasLocation && (
@@ -946,63 +1095,160 @@ export default function DqaScoreDashboardPage() {
             )}
           </p>
 
-          {fieldPoints.length > 0 && <FieldMap points={fieldPoints} agents={agents} />}
+          {fieldPoints.length > 0 && (
+            <FieldMap
+              points={fieldPoints}
+              agents={agents}
+              resolvedData={resolvedGeoData}
+              countryFilter={fbCountryFilter}
+              onCountryChange={(val) => {
+                setFbCountryFilter(val);
+                setFbStateFilter("all");
+                setFbAgentFilter("all");
+                setFbPage(1);
+              }}
+              stateFilter={fbStateFilter}
+              onStateChange={(val) => {
+                setFbStateFilter(val);
+                setFbAgentFilter("all");
+                setFbPage(1);
+              }}
+              agentFilter={fbAgentFilter}
+              onAgentChange={(val) => {
+                setFbAgentFilter(val);
+                setFbPage(1);
+              }}
+              mode={fbMapMode}
+              onModeChange={setFbMapMode}
+              onlyWarnings={fbMapWarningsOnly}
+              onOnlyWarningsChange={setFbMapWarningsOnly}
+            />
+          )}
 
           {hasMappedAgents ? (
             <section className="saas-card roster-card">
               <div className="roster-toolbar">
-                <h2 className="card-subheading" style={{ margin: 0 }}>
-                  Agents
-                </h2>
-                <label className="fb-toggle">
-                  <input
-                    type="checkbox"
-                    checked={showOnlyWarnings}
-                    onChange={(e) => setShowOnlyWarnings(e.target.checked)}
-                  />
-                  Only agents with warnings
-                </label>
+                <div>
+                  <h2 className="card-subheading" style={{ margin: 0 }}>
+                    Field Activity ({behaviourAgents.length})
+                  </h2>
+                  {(fbCountryFilter !== "all" || fbStateFilter !== "all" || fbAgentFilter !== "all") && (
+                    <p className="page-tagline" style={{ margin: "2px 0 0", fontSize: "12.5px" }}>
+                      Showing{" "}
+                      {[
+                        fbStateFilter !== "all" ? fbStateFilter : null,
+                        fbCountryFilter !== "all"
+                          ? COUNTRIES[fbCountryFilter]?.name || fbCountryFilter
+                          : null,
+                        fbAgentFilter !== "all"
+                          ? allBehaviourAgents.find((x) => x.agent_id === fbAgentFilter)?.agent_name || fbAgentFilter
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  )}
+                </div>
+
+                <div className="fb-filter-controls">
+                  <div className="slicer" role="group" aria-label="Filter agents by warning status">
+                    {[
+                      { key: "all", label: `All (${fbCounts.all})` },
+                      { key: "warnings", label: `With warnings (${fbCounts.warnings})` },
+                      { key: "passed", label: `Passed (${fbCounts.passed})` },
+                    ].map((opt) => (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        aria-pressed={fbStatusFilter === opt.key}
+                        className={`slicer-option ${
+                          fbStatusFilter === opt.key ? "slicer-option-active" : ""
+                        }`}
+                        onClick={() => {
+                          setFbStatusFilter(opt.key);
+                          setFbPage(1);
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="dqs-search-wrap" style={{ minWidth: "220px" }}>
+                    <input
+                      type="search"
+                      className="dqs-search-input"
+                      aria-label="Search field activity by name, phone, or state"
+                      placeholder="Search name, phone, or state..."
+                      value={fbSearch}
+                      onChange={(e) => {
+                        setFbSearch(e.target.value);
+                        setFbPage(1);
+                      }}
+                    />
+                  </div>
+                </div>
               </div>
+
               <div className="table-scroll-wrap">
                 <table className="audit-table roster-table">
                   <thead>
                     <tr>
-                      <th scope="col">Agent</th>
+                      <th scope="col">Name</th>
+                      <th scope="col">Phone number</th>
+                      <th scope="col">Location</th>
+                      <th scope="col">Status</th>
                       <th scope="col" className="num-col">Interviews</th>
                       {hasTiming && (
-                        <th scope="col" className="num-col">Typical time</th>
+                        <th scope="col" className="num-col">Average interview time</th>
                       )}
                       {BEHAVIOUR_COLUMNS.map((c) => (
                         <th key={c.key} scope="col" className="num-col">
                           {c.label}
                         </th>
                       ))}
-                      <th scope="col" className="actions-col">
-                        <span className="sr-only">Review</span>
-                      </th>
+                      <th scope="col" className="actions-col">Inspect</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {behaviourAgents.length === 0 ? (
+                    {pagedBehaviourAgents.length === 0 ? (
                       <tr>
-                        <td colSpan={(hasTiming ? 3 : 2) + BEHAVIOUR_COLUMNS.length + 1} className="empty-table-cell">
-                          {showOnlyWarnings
-                            ? "No timing warnings. Every agent looks normal."
-                            : "No timing data."}
+                        <td colSpan={(hasTiming ? 6 : 5) + BEHAVIOUR_COLUMNS.length + 1} className="empty-table-cell">
+                          {allBehaviourAgents.length === 0
+                            ? "No timing data."
+                            : "No agents match the selected country, state, or filter."}
                         </td>
                       </tr>
                     ) : (
-                      behaviourAgents.map((a) => {
+                      pagedBehaviourAgents.map((a) => {
                         const fb = a.field_behaviour;
                         const tooFastShare =
                           fb.interviews > 0 ? fb.too_fast / fb.interviews : 0;
+                        const isInspecting = inspectedBehaviourAgentId === a.agent_id;
                         return (
-                          <tr key={a.agent_id}>
+                          <tr
+                            key={a.agent_id}
+                            className={`clickable-row ${isInspecting ? "row-selected" : ""}`}
+                            onClick={() => setInspectedBehaviourAgentId(a.agent_id)}
+                          >
                             <td>
-                              <span className="agent-id">{a.agent_id}</span>
-                              <span className="agent-sub">
-                                {a.agent_name || "Unlisted"}
-                                {a.agent_contact ? ` · ${a.agent_contact}` : ""}
+                              <span className="agent-id">
+                                {a.agent_name || a.agent_id}
+                              </span>
+                            </td>
+                            <td className="row-num-cell tabular-nums">
+                              {a.agent_contact || "Not mapped"}
+                            </td>
+                            <td className="row-num-cell">
+                              {a.location_label}
+                            </td>
+                            <td>
+                              <span
+                                className={`gate-badge ${
+                                  a.warning_total === 0 ? "gate-green" : "gate-yellow"
+                                }`}
+                              >
+                                {a.warning_total === 0 ? "Passed" : "Warnings"}
                               </span>
                             </td>
                             <td className="num-col tabular-nums">{fb.interviews}</td>
@@ -1025,8 +1271,7 @@ export default function DqaScoreDashboardPage() {
                                   Number(fb[c.key]) > 0 ? "fb-cell-warn" : "fb-cell-zero"
                                 } ${
                                   (c.key === "too_fast" && tooFastShare >= 0.25) ||
-                                  (c.key === "same_spot" && Number(fb[c.key]) > 0) ||
-                                  (c.key === "impossible_travel" && Number(fb[c.key]) > 0)
+                                  (c.key === "same_spot" && Number(fb[c.key]) > 0)
                                     ? "fb-cell-hot"
                                     : ""
                                 }`}
@@ -1034,13 +1279,25 @@ export default function DqaScoreDashboardPage() {
                                 {Number(fb[c.key] || 0)}
                               </td>
                             ))}
-                            <td className="actions-col">
-                              <Link
-                                href={`/clearance?runId=${activeRun.id}&agentId=${encodeURIComponent(a.agent_id)}`}
-                                className="neutral-btn row-actions-btn"
-                              >
-                                Review →
-                              </Link>
+                            <td
+                              className="actions-col"
+                              onClick={(e) => e.stopPropagation()}
+                            >
+                              <div className="action-bar" style={{ justifyContent: "flex-end", gap: "6px" }}>
+                                <button
+                                  type="button"
+                                  className={isInspecting ? "secondary-btn" : "neutral-btn"}
+                                  onClick={() => setInspectedBehaviourAgentId(a.agent_id)}
+                                >
+                                  {isInspecting ? "Viewing" : "Inspect"}
+                                </button>
+                                <Link
+                                  href={`/clearance?runId=${activeRun.id}&agentId=${encodeURIComponent(a.agent_id)}&from=dqa-score&tab=field_behaviour`}
+                                  className="neutral-btn row-actions-btn"
+                                >
+                                  Review -&gt;
+                                </Link>
+                              </div>
                             </td>
                           </tr>
                         );
@@ -1049,13 +1306,257 @@ export default function DqaScoreDashboardPage() {
                   </tbody>
                 </table>
               </div>
+
+              {behaviourAgents.length > PAGE_SIZE && (
+                <div className="ld-footer">
+                  <span className="ld-footer-summary tabular-nums">
+                    Showing {(safeBehaviourPage - 1) * PAGE_SIZE + 1}-
+                    {Math.min(safeBehaviourPage * PAGE_SIZE, behaviourAgents.length)} of{" "}
+                    {behaviourAgents.length} people
+                  </span>
+                  <div className="ld-pagination">
+                    <button
+                      type="button"
+                      className="ld-page-btn"
+                      disabled={safeBehaviourPage <= 1}
+                      aria-label="Previous page"
+                      onClick={() => setFbPage((p) => Math.max(1, p - 1))}
+                    >
+                      ‹
+                    </button>
+                    <span className="ld-page-num tabular-nums">
+                      {safeBehaviourPage}
+                    </span>
+                    <button
+                      type="button"
+                      className="ld-page-btn"
+                      disabled={safeBehaviourPage >= totalBehaviourPages}
+                      aria-label="Next page"
+                      onClick={() => setFbPage((p) => Math.min(totalBehaviourPages, p + 1))}
+                    >
+                      ›
+                    </button>
+                  </div>
+                </div>
+              )}
             </section>
           ) : (
             <section className="saas-card">
               <p className="page-tagline" style={{ margin: 0 }}>
-                Match an agent column to see these numbers per agent.
+                Match a name or ID column to see these numbers per person.
               </p>
             </section>
+          )}
+
+          {/* Field Activity Agent Inspect Modal (works for both Passed & Flagged agents) */}
+          {inspectedBehaviourAgent && (
+            <div
+              className="dqs-modal-backdrop"
+              role="presentation"
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setInspectedBehaviourAgentId(null);
+              }}
+            >
+              <section
+                className="dqs-modal-sheet"
+                role="dialog"
+                aria-modal="true"
+                aria-label="Agent field activity details"
+              >
+                <div className="dqs-modal-top">
+                  <div>
+                    <div className="dqs-modal-title-row">
+                      <h2 className="section-heading">
+                        {inspectedBehaviourAgent.agent_name ||
+                          inspectedBehaviourAgent.agent_id}
+                      </h2>
+                      <span
+                        className={`gate-badge ${
+                          inspectedBehaviourAgent.warning_total === 0
+                            ? "gate-green"
+                            : "gate-yellow"
+                        }`}
+                      >
+                        {inspectedBehaviourAgent.warning_total === 0
+                          ? "Passed (0 warnings)"
+                          : `${inspectedBehaviourAgent.warning_total} warnings`}
+                      </span>
+                      {inspectedBehaviourAgent.agent_contact && (
+                        <span className="step-pill tabular-nums">
+                          {inspectedBehaviourAgent.agent_contact}
+                        </span>
+                      )}
+                    </div>
+                    <p className="page-tagline tabular-nums">
+                      {inspectedBehaviourAgent.location_label} ·{" "}
+                      {inspectedBehaviourAgent.field_behaviour.interviews} interviews
+                      {hasTiming &&
+                      inspectedBehaviourAgent.field_behaviour.median_seconds !== null
+                        ? ` · Avg time ${fmtSeconds(
+                            inspectedBehaviourAgent.field_behaviour.median_seconds
+                          )}`
+                        : ""}
+                    </p>
+                  </div>
+
+                  <div className="dqs-modal-nav">
+                    <button
+                      type="button"
+                      className="neutral-btn dqs-step-btn"
+                      disabled={inspectedBehaviourIndex <= 0}
+                      aria-label="Previous person"
+                      onClick={() => {
+                        if (inspectedBehaviourIndex > 0) {
+                          setInspectedBehaviourAgentId(
+                            behaviourAgents[inspectedBehaviourIndex - 1].agent_id
+                          );
+                        }
+                      }}
+                    >
+                      ‹ Prev
+                    </button>
+                    <button
+                      type="button"
+                      className="neutral-btn dqs-step-btn"
+                      disabled={
+                        inspectedBehaviourIndex < 0 ||
+                        inspectedBehaviourIndex >= behaviourAgents.length - 1
+                      }
+                      aria-label="Next person"
+                      onClick={() => {
+                        if (
+                          inspectedBehaviourIndex >= 0 &&
+                          inspectedBehaviourIndex < behaviourAgents.length - 1
+                        ) {
+                          setInspectedBehaviourAgentId(
+                            behaviourAgents[inspectedBehaviourIndex + 1].agent_id
+                          );
+                        }
+                      }}
+                    >
+                      Next ›
+                    </button>
+                    <button
+                      type="button"
+                      className="neutral-btn"
+                      onClick={() => setInspectedBehaviourAgentId(null)}
+                    >
+                      Close
+                    </button>
+                  </div>
+                </div>
+
+                <div className="dqs-modal-body">
+                  <div className="fb-stats">
+                    {BEHAVIOUR_COLUMNS.map((c) => {
+                      const val = Number(
+                        inspectedBehaviourAgent.field_behaviour[c.key] || 0
+                      );
+                      return (
+                        <div
+                          key={c.key}
+                          className={`fb-stat ${val > 0 ? "fb-stat-warn" : ""}`}
+                        >
+                          <span className="fb-stat-label">{c.label}</span>
+                          <strong className="fb-stat-value tabular-nums">{val}</strong>
+                          <span className="fb-stat-hint">{c.hint}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <div className="action-bar">
+                    {inspectedBehaviourAgent.geo_points.length > 0 && (
+                      <button
+                        type="button"
+                        className="secondary-btn"
+                        onClick={() => {
+                          setFbAgentFilter(inspectedBehaviourAgent.agent_id);
+                          setFbMapMode("points");
+                          setFbMapWarningsOnly(false);
+                          setInspectedBehaviourAgentId(null);
+                          document
+                            .querySelector(".field-map-card")
+                            ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                        }}
+                      >
+                        Show all {inspectedBehaviourAgent.geo_points.length} pins on map
+                      </button>
+                    )}
+
+                    <Link
+                      href={`/clearance?runId=${activeRun.id}&agentId=${encodeURIComponent(
+                        inspectedBehaviourAgent.agent_id
+                      )}&from=dqa-score&tab=field_behaviour`}
+                      className="neutral-btn"
+                    >
+                      Open in Approve payments -&gt;
+                    </Link>
+                  </div>
+
+                  {inspectedBehaviourAgent.geo_points.length > 0 ? (
+                    <div className="dim-breakdown-card">
+                      <div className="table-card-header">
+                        <h3 className="card-subheading">
+                          Recorded Interviews ({inspectedBehaviourAgent.geo_points.length})
+                        </h3>
+                        {inspectedBehaviourAgent.geo_points.length > 100 && (
+                          <span className="page-tagline">Showing first 100 entries</span>
+                        )}
+                      </div>
+                      <div className="table-scroll-wrap">
+                        <table className="audit-table">
+                          <thead>
+                            <tr>
+                              <th scope="col">Row #</th>
+                              <th scope="col">Location</th>
+                              <th scope="col">Started</th>
+                              <th scope="col">Duration</th>
+                              <th scope="col">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {inspectedBehaviourAgent.geo_points.slice(0, 100).map((pt) => {
+                              const issues = (pt.f || []).map(
+                                (c) => POINT_FLAG_LABELS[c] || c
+                              );
+                              const place = [pt.s, pt.cn].filter(Boolean).join(", ");
+                              return (
+                                <tr key={`${pt.r}-${pt.la}-${pt.lo}`}>
+                                  <td className="row-num-cell">#{pt.r}</td>
+                                  <td>{place || `${pt.la}, ${pt.lo}`}</td>
+                                  <td className="tabular-nums">{pt.t || "--"}</td>
+                                  <td className="tabular-nums">
+                                    {pt.d !== null && pt.d !== undefined
+                                      ? fmtSeconds(pt.d)
+                                      : "--"}
+                                  </td>
+                                  <td>
+                                    {issues.length > 0 ? (
+                                      <span className="gate-badge gate-yellow">
+                                        {issues.join(", ")}
+                                      </span>
+                                    ) : (
+                                      <span className="gate-badge gate-green">
+                                        No warnings
+                                      </span>
+                                    )}
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="page-tagline">
+                      No GPS points were recorded for this person, though timing metrics above were scored across all {inspectedBehaviourAgent.field_behaviour.interviews} interviews.
+                    </p>
+                  )}
+                </div>
+              </section>
+            </div>
           )}
         </section>
       )}
@@ -1129,7 +1630,7 @@ export default function DqaScoreDashboardPage() {
                     <button
                       type="button"
                       className="dqs-dim-link no-print"
-                      onClick={() => setActiveSubTab("flagged_agents")}
+                      onClick={() => selectSubTab("flagged_agents")}
                     >
                       View issues -&gt;
                     </button>
@@ -1144,18 +1645,18 @@ export default function DqaScoreDashboardPage() {
       {/* TAB 2: Flagged Agents + Breakdown + Manual Clear + Bulk Actions */}
       {activeSubTab === "flagged_agents" && (
         <div className="workspace-stack">
-          {/* Bulk Actions Bar */}
+          {/* Export Actions Bar */}
           {flaggedAgentGroups.length > 0 && (
-            <section className="saas-card no-print" aria-label="Bulk actions for flagged agents">
+            <section className="saas-card no-print" aria-label="Export options for flagged issues">
               <div className="results-topbar">
                 <div>
                   <h2 className="card-subheading">
                     {flaggedAgentGroups.length}{" "}
-                    {hasMappedAgents ? "agents" : "groups"} need fixing
+                    {hasMappedAgents ? "need fixing" : "groups need fixing"}
                   </h2>
                   <p className="page-tagline">
-                    Send each agent their list of errors, or upload corrected
-                    data once it comes back from the field.
+                    Export error lists, update the data in your connected source,
+                    and click Refresh above to pull the latest changes.
                   </p>
                 </div>
                 <div className="action-bar">
@@ -1173,107 +1674,8 @@ export default function DqaScoreDashboardPage() {
                       },
                     ]}
                   />
-                  <button
-                    type="button"
-                    className="btn-primary-cta"
-                    style={{ width: "auto" }}
-                    onClick={() => setShowBulkReplace((v) => !v)}
-                  >
-                    {showBulkReplace ? "Cancel" : "Upload corrected data"}
-                  </button>
                 </div>
               </div>
-
-              {showBulkReplace && (
-                <form
-                  onSubmit={handleBulkArchiveReplace}
-                  className="replace-box"
-                >
-                  <div className="controls-grid">
-                    <div className="field-group">
-                      <label htmlFor="bulk-replace-agent" className="field-label">
-                        Which agent's data is this?
-                      </label>
-                      <select
-                        id="bulk-replace-agent"
-                        className="saas-select"
-                        value={replaceAgentId}
-                        onChange={(e) => setReplaceAgentId(e.target.value)}
-                      >
-                        {flaggedAgentGroups.map((g) => (
-                          <option key={g.agent_id} value={g.agent_id}>
-                            {g.agent_name
-                              ? `${g.agent_name} (${g.agent_id})`
-                              : g.agent_id}{" "}
-                            ({g.flagged_rows_count} flagged rows)
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div className="field-group">
-                      <span className="field-label">
-                        Corrected file (CSV or Excel)
-                      </span>
-                      <div
-                        className={`dropzone dropzone-compact ${
-                          isDraggingReplace ? "dropzone-dragging" : ""
-                        } ${replaceFile ? "dropzone-active-file" : ""}`}
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => replaceInputRef.current?.click()}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            replaceInputRef.current?.click();
-                          }
-                        }}
-                        onDragOver={(e) => {
-                          e.preventDefault();
-                          setIsDraggingReplace(true);
-                        }}
-                        onDragLeave={() => setIsDraggingReplace(false)}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          setIsDraggingReplace(false);
-                          setReplaceFile(e.dataTransfer?.files?.[0] || null);
-                        }}
-                      >
-                        <input
-                          ref={replaceInputRef}
-                          type="file"
-                          className="sr-only"
-                          accept=".csv,.xlsx"
-                          onChange={(e) =>
-                            setReplaceFile(e.target.files?.[0] || null)
-                          }
-                        />
-                        <span className="dropzone-title">
-                          {replaceFile ? (
-                            replaceFile.name
-                          ) : (
-                            <>
-                              Drop clean replacement file, or{" "}
-                              <span className="dropzone-browse">browse</span>
-                            </>
-                          )}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="btn-primary-cta"
-                    style={{ width: "auto", alignSelf: "flex-start" }}
-                    disabled={isBusy}
-                  >
-                    {isBusy
-                      ? "Checking the corrected file…"
-                      : "Check and replace old rows"}
-                  </button>
-                </form>
-              )}
             </section>
           )}
 
@@ -1286,29 +1688,42 @@ export default function DqaScoreDashboardPage() {
             </section>
           ) : (
             <>
-              {/* Grouped By Agent Table */}
+              {/* Grouped Summary Table */}
               <section
-                className={`saas-card ${
+                className={`saas-card dqs-flagged-card ${
                   printMode === "individual_agent" ? "no-print" : ""
                 }`}
-                aria-label="Flagged agents summary"
+                aria-label="Flagged summary"
               >
-                <div className="table-card-header">
-                  <h2 className="card-subheading">
-                    Flagged Agents Summary ({flaggedAgentGroups.length})
-                  </h2>
-                  <span className="page-tagline">
-                    Click an agent to see exactly what needs fixing
-                  </span>
+                <div className="dqs-flagged-toolbar">
+                  <div>
+                    <h2 className="card-subheading">
+                      Flagged Summary ({filteredFlaggedGroups.length})
+                    </h2>
+                    <span className="page-tagline">
+                      Click View issues on any row to inspect details immediately
+                    </span>
+                  </div>
+                  <input
+                    type="search"
+                    className="saas-input dqs-search-input"
+                    aria-label="Search flagged list by name, phone number, or problem"
+                    placeholder="Search name, phone, or problem..."
+                    value={flaggedSearch}
+                    onChange={(e) => {
+                      setFlaggedSearch(e.target.value);
+                      setFlaggedPage(1);
+                    }}
+                  />
                 </div>
 
                 <div className="table-scroll-wrap">
                   <table className="audit-table">
                     <thead>
                       <tr>
-                        <th scope="col">Agent</th>
+                        <th scope="col">Name</th>
+                        <th scope="col">Phone number</th>
                         <th scope="col">Rows</th>
-                        <th scope="col">Rows with issues</th>
                         <th scope="col">Problem areas</th>
                         <th scope="col">Status</th>
                         <th scope="col" className="no-print">
@@ -1317,90 +1732,238 @@ export default function DqaScoreDashboardPage() {
                       </tr>
                     </thead>
                     <tbody>
-                      {flaggedAgentGroups.map((grp) => {
-                        const isSelected =
-                          selectedAgentGroup?.agent_id === grp.agent_id;
-                        return (
-                          <tr
-                            key={grp.agent_id}
-                            className={isSelected ? "selected-table-row" : ""}
-                          >
-                            <td>
-                              <div className="key-cell">{grp.agent_id}</div>
-                              {grp.agent_name && (
-                                <div className="agent-cell">{grp.agent_name}</div>
-                              )}
-                            </td>
-                            <td className="row-num-cell">{grp.total_rows}</td>
-                            <td className="row-num-cell">
-                              {grp.flagged_rows_count} row(s) ({grp.open_flags.length}{" "}
-                              items)
-                            </td>
-                            <td>
-                              <div className="dim-pill-wrap">
-                                {grp.dimensions_list.map((d) => (
-                                  <span key={d} className="dim-pill">
-                                    {d}
-                                  </span>
-                                ))}
-                              </div>
-                            </td>
-                            <td>
-                              <span
-                                className={`gate-badge ${
-                                  grp.score_pct !== null && grp.score_pct >= 80
-                                    ? "gate-yellow"
-                                    : "gate-red"
-                                }`}
-                              >
-                                {grp.score_pct !== null && grp.score_pct >= 80
-                                  ? "Review"
-                                  : "Flagged"}
-                              </span>
-                            </td>
-                            <td className="no-print">
-                              <button
-                                type="button"
-                                className={
-                                  isSelected ? "secondary-btn" : "neutral-btn"
-                                }
-                                onClick={() => setSelectedAgentId(grp.agent_id)}
-                              >
-                                {isSelected ? "Viewing" : "View issues"}
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
+                      {pagedFlaggedGroups.length === 0 ? (
+                        <tr>
+                          <td colSpan={6} className="empty-table-cell">
+                            No flagged entries match "{flaggedSearch}".
+                          </td>
+                        </tr>
+                      ) : (
+                        pagedFlaggedGroups.map((grp) => {
+                          const isSelected =
+                            selectedAgentGroup?.agent_id === grp.agent_id;
+                          return (
+                            <tr
+                              key={grp.agent_id}
+                              className={`dqs-clickable-row ${
+                                isSelected ? "selected-table-row" : ""
+                              }`}
+                              onClick={() => {
+                                setClearTarget(null);
+                                setSelectedAgentId(grp.agent_id);
+                              }}
+                            >
+                              <td>
+                                <div className="key-cell">
+                                  {grp.agent_name || grp.agent_id}
+                                </div>
+                              </td>
+                              <td className="row-num-cell tabular-nums">
+                                {grp.agent_contact || "Not mapped"}
+                              </td>
+                              <td className="row-num-cell tabular-nums">
+                                <div>
+                                  {grp.flagged_rows_count} / {grp.total_rows} flagged
+                                </div>
+                                <div className="agent-cell">
+                                  {grp.open_flags.length}{" "}
+                                  {grp.open_flags.length === 1 ? "issue" : "issues"}
+                                </div>
+                              </td>
+                              <td>
+                                <div className="dim-pill-wrap">
+                                  {grp.dimensions_list.map((d) => (
+                                    <span key={d} className="dim-pill">
+                                      {d}
+                                    </span>
+                                  ))}
+                                </div>
+                              </td>
+                              <td>
+                                <span
+                                  className={`gate-badge ${
+                                    grp.score_pct !== null && grp.score_pct >= 80
+                                      ? "gate-yellow"
+                                      : "gate-red"
+                                  }`}
+                                >
+                                  {grp.score_pct !== null && grp.score_pct >= 80
+                                    ? "Review"
+                                    : "Flagged"}
+                                </span>
+                              </td>
+                              <td className="no-print">
+                                <button
+                                  type="button"
+                                  className={
+                                    isSelected ? "secondary-btn" : "neutral-btn"
+                                  }
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setClearTarget(null);
+                                    setSelectedAgentId(grp.agent_id);
+                                  }}
+                                >
+                                  {isSelected ? "Viewing" : "View issues"}
+                                </button>
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
                     </tbody>
                   </table>
                 </div>
+
+                {filteredFlaggedGroups.length > PAGE_SIZE && (
+                  <div className="ld-footer">
+                    <span className="ld-footer-summary tabular-nums">
+                      Showing {(safeFlaggedPage - 1) * PAGE_SIZE + 1}-
+                      {Math.min(
+                        safeFlaggedPage * PAGE_SIZE,
+                        filteredFlaggedGroups.length
+                      )}{" "}
+                      of {filteredFlaggedGroups.length} flagged
+                    </span>
+                    <div
+                      className="ld-pagination"
+                      role="navigation"
+                      aria-label="Flagged list pagination"
+                    >
+                      <button
+                        type="button"
+                        className="ld-page-btn"
+                        disabled={safeFlaggedPage <= 1}
+                        aria-label="Previous page"
+                        onClick={() =>
+                          setFlaggedPage((p) => Math.max(1, p - 1))
+                        }
+                      >
+                        ‹
+                      </button>
+                      <span className="ld-page-num" aria-current="page">
+                        {safeFlaggedPage}
+                      </span>
+                      <button
+                        type="button"
+                        className="ld-page-btn"
+                        disabled={safeFlaggedPage >= totalFlaggedPages}
+                        aria-label="Next page"
+                        onClick={() =>
+                          setFlaggedPage((p) =>
+                            Math.min(totalFlaggedPages, p + 1)
+                          )
+                        }
+                      >
+                        ›
+                      </button>
+                    </div>
+                  </div>
+                )}
               </section>
 
-              {/* Selected Agent Error Breakdown Grouped by Dimension */}
+              {/* Instant Popup Error Breakdown Grouped by Dimension */}
               {selectedAgentGroup && (
-                <section
-                  className="printable-sheet"
-                  aria-label="Selected agent error breakdown"
+                <div
+                  className="dqs-modal-backdrop"
+                  role="presentation"
+                  onClick={(e) => {
+                    if (e.target === e.currentTarget) {
+                      setSelectedAgentId(null);
+                      setClearTarget(null);
+                    }
+                  }}
                 >
-                  <div className="cert-header">
-                    <div>
-                      <span className="step-pill">Agent Error Breakdown</span>
-                      <h2 className="section-heading" style={{ marginTop: "6px" }}>
-                        {selectedAgentGroup.agent_name
-                          ? `${selectedAgentGroup.agent_name} (${selectedAgentGroup.agent_id})`
-                          : selectedAgentGroup.agent_id}
-                      </h2>
-                      <p className="page-tagline tabular-nums">
-                        {activeRun.project_name} ·{" "}
-                        {selectedAgentGroup.flagged_rows_count}{" "}
-                        {selectedAgentGroup.flagged_rows_count === 1 ? "row has" : "rows have"}{" "}
-                        {selectedAgentGroup.open_flags.length}{" "}
-                        {selectedAgentGroup.open_flags.length === 1 ? "issue" : "issues"} to fix
-                      </p>
+                  <section
+                    className="dqs-modal-sheet printable-sheet"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-label="Flagged error breakdown"
+                  >
+                    <div className="dqs-modal-top">
+                      <div>
+                        <div className="dqs-modal-title-row">
+                          <h2 className="section-heading">
+                            {selectedAgentGroup.agent_name ||
+                              selectedAgentGroup.agent_id}
+                          </h2>
+                          {selectedAgentGroup.agent_contact && (
+                            <span className="step-pill tabular-nums">
+                              {selectedAgentGroup.agent_contact}
+                            </span>
+                          )}
+                        </div>
+                        <p className="page-tagline tabular-nums">
+                          {activeRun.project_name} ·{" "}
+                          {selectedAgentGroup.flagged_rows_count}{" "}
+                          {selectedAgentGroup.flagged_rows_count === 1
+                            ? "row has"
+                            : "rows have"}{" "}
+                          {selectedAgentGroup.open_flags.length}{" "}
+                          {selectedAgentGroup.open_flags.length === 1
+                            ? "issue"
+                            : "issues"}{" "}
+                          to fix
+                        </p>
+                      </div>
+
+                      <div className="dqs-modal-nav no-print">
+                        <button
+                          type="button"
+                          className="neutral-btn dqs-step-btn"
+                          disabled={selectedAgentIndex <= 0}
+                          aria-label="Previous person"
+                          onClick={() => {
+                            if (selectedAgentIndex > 0) {
+                              setClearTarget(null);
+                              setSelectedAgentId(
+                                filteredFlaggedGroups[selectedAgentIndex - 1]
+                                  .agent_id
+                              );
+                            }
+                          }}
+                        >
+                          ‹ Prev
+                        </button>
+                        <button
+                          type="button"
+                          className="neutral-btn dqs-step-btn"
+                          disabled={
+                            selectedAgentIndex < 0 ||
+                            selectedAgentIndex >= filteredFlaggedGroups.length - 1
+                          }
+                          aria-label="Next person"
+                          onClick={() => {
+                            if (
+                              selectedAgentIndex >= 0 &&
+                              selectedAgentIndex <
+                                filteredFlaggedGroups.length - 1
+                            ) {
+                              setClearTarget(null);
+                              setSelectedAgentId(
+                                filteredFlaggedGroups[selectedAgentIndex + 1]
+                                  .agent_id
+                              );
+                            }
+                          }}
+                        >
+                          Next ›
+                        </button>
+                        <button
+                          type="button"
+                          className="neutral-btn dqs-close-btn"
+                          aria-label="Close breakdown"
+                          onClick={() => {
+                            setSelectedAgentId(null);
+                            setClearTarget(null);
+                          }}
+                        >
+                          Close ×
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="action-bar no-print">
+                    <div className="dqs-modal-actions no-print">
                       <button
                         type="button"
                         className="btn-primary-cta"
@@ -1433,13 +1996,13 @@ export default function DqaScoreDashboardPage() {
                       >
                         {copiedKey === "agentMsg"
                           ? "Copied ✓"
-                          : "Copy message for agent"}
+                          : "Copy message"}
                       </button>
 
                       <ExportMenu
                         items={[
                           {
-                            label: "Print this agent's report",
+                            label: "Print this report",
                             icon: "print",
                             onSelect: () => triggerPrint("individual_agent"),
                           },
@@ -1452,112 +2015,121 @@ export default function DqaScoreDashboardPage() {
                         ]}
                       />
                     </div>
-                  </div>
 
-                  {/* Manual Clear Form (Agent-wide or Single Row) */}
-                  {clearTarget && (
-                    <form
-                      onSubmit={handleManualClearSubmit}
-                      className="replace-box no-print"
-                      style={{ marginBottom: "16px" }}
-                    >
-                      <div className="field-label-row">
-                        <span className="field-label">
-                          {clearTarget.mode === "agent"
-                            ? `Mark all issues for ${clearTarget.agentId} as OK`
-                            : `Mark this row as OK`}
-                        </span>
-                        <button
-                          type="button"
-                          className="link-inline-btn"
-                          onClick={() => {
-                            setClearTarget(null);
-                            setClearReason("");
-                          }}
+                    <div className="dqs-modal-body">
+                      {/* Manual Clear Form (Whole group or Single Row) */}
+                      {clearTarget && (
+                        <form
+                          onSubmit={handleManualClearSubmit}
+                          className="replace-box no-print"
+                          style={{ marginBottom: "16px" }}
                         >
-                          Cancel
-                        </button>
+                          <div className="field-label-row">
+                            <span className="field-label">
+                              {clearTarget.mode === "agent"
+                                ? `Mark all issues for ${
+                                    selectedAgentGroup.agent_name ||
+                                    clearTarget.agentId
+                                  } as OK`
+                                : "Mark this row as OK"}
+                            </span>
+                            <button
+                              type="button"
+                              className="link-inline-btn"
+                              onClick={() => {
+                                setClearTarget(null);
+                                setClearReason("");
+                              }}
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                          <input
+                            type="text"
+                            className="saas-input"
+                            placeholder="Why is this OK? (e.g. Confirmed by phone with the farmer)"
+                            value={clearReason}
+                            onChange={(e) => setClearReason(e.target.value)}
+                          />
+                          <button
+                            type="submit"
+                            className="secondary-btn"
+                            style={{ alignSelf: "flex-start" }}
+                            disabled={isBusy}
+                          >
+                            {isBusy ? "Saving…" : "Confirm"}
+                          </button>
+                        </form>
+                      )}
+
+                      {/* Dimension-Grouped Error Sections */}
+                      <div className="dim-breakdown-stack">
+                        {groupFlagsByDimension(selectedAgentGroup.open_flags).map(
+                          (dimGroup) => (
+                            <div
+                              key={dimGroup.dimension}
+                              className="dim-breakdown-card"
+                            >
+                              <div className="table-card-header">
+                                <h3 className="card-subheading">
+                                  {dimGroup.label} Errors ({dimGroup.rows.length})
+                                </h3>
+                                <span className="dim-pill">{dimGroup.label}</span>
+                              </div>
+
+                              <div className="table-scroll-wrap">
+                                <table className="audit-table">
+                                  <thead>
+                                    <tr>
+                                      <th scope="col">Row #</th>
+                                      <th scope="col">Response ID</th>
+                                      <th scope="col">What to fix</th>
+                                      <th scope="col" className="no-print">
+                                        Row Action
+                                      </th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {dimGroup.rows.map((item) => (
+                                      <tr key={item.id}>
+                                        <td className="row-num-cell">
+                                          #{item.row_number}
+                                        </td>
+                                        <td className="key-cell">
+                                          {item.unique_key_value}
+                                        </td>
+                                        <td className="issue-cell">
+                                          {item.error_message}
+                                        </td>
+                                        <td className="no-print">
+                                          <button
+                                            type="button"
+                                            className="neutral-btn"
+                                            onClick={() => {
+                                              setClearTarget({
+                                                mode: "row",
+                                                agentId:
+                                                  selectedAgentGroup.agent_id,
+                                                rowId: item.id,
+                                              });
+                                              setClearReason("");
+                                            }}
+                                          >
+                                            Mark as OK
+                                          </button>
+                                        </td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
+                          )
+                        )}
                       </div>
-                      <input
-                        type="text"
-                        className="saas-input"
-                        placeholder="Why is this OK? (e.g. Confirmed by phone with the farmer)"
-                        value={clearReason}
-                        onChange={(e) => setClearReason(e.target.value)}
-                      />
-                      <button
-                        type="submit"
-                        className="secondary-btn"
-                        style={{ alignSelf: "flex-start" }}
-                        disabled={isBusy}
-                      >
-                        {isBusy ? "Saving…" : "Confirm"}
-                      </button>
-                    </form>
-                  )}
-
-                  {/* Dimension-Grouped Error Sections */}
-                  <div className="dim-breakdown-stack">
-                    {groupFlagsByDimension(selectedAgentGroup.open_flags).map(
-                      (dimGroup) => (
-                        <div key={dimGroup.dimension} className="dim-breakdown-card">
-                          <div className="table-card-header">
-                            <h3 className="card-subheading">
-                              {dimGroup.label} Errors ({dimGroup.rows.length})
-                            </h3>
-                            <span className="dim-pill">{dimGroup.label}</span>
-                          </div>
-
-                          <div className="table-scroll-wrap">
-                            <table className="audit-table">
-                              <thead>
-                                <tr>
-                                  <th scope="col">Row #</th>
-                                  <th scope="col">Response ID</th>
-                                  <th scope="col">What to fix</th>
-                                  <th scope="col" className="no-print">
-                                    Row Action
-                                  </th>
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {dimGroup.rows.map((item) => (
-                                  <tr key={item.id}>
-                                    <td className="row-num-cell">
-                                      #{item.row_number}
-                                    </td>
-                                    <td className="key-cell">
-                                      {item.unique_key_value}
-                                    </td>
-                                    <td className="issue-cell">
-                                      {item.error_message}
-                                    </td>
-                                    <td className="no-print">
-                                      <button
-                                        type="button"
-                                        className="neutral-btn"
-                                        onClick={() => {
-                                          setClearTarget({
-                                            mode: "row",
-                                            agentId: selectedAgentGroup.agent_id,
-                                            rowId: item.id,
-                                          });
-                                          setClearReason("");
-                                        }}
-                                      >
-                                        Mark as OK
-                                      </button>
-                                    </td>
-                                  </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        </div>
-                      )
-                    )}
-                  </div>
-                </section>
+                    </div>
+                  </section>
+                </div>
               )}
             </>
           )}

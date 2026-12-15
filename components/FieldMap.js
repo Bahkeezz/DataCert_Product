@@ -2,19 +2,19 @@
 
 import "leaflet/dist/leaflet.css";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { COUNTRIES } from "../lib/geo/countries";
+import { resolveFieldPoints } from "../lib/geo/resolve-points";
 
 export const FLAG_LABELS = {
   TOO_FAST: "Too fast",
-  BACK_TO_BACK: "Back-to-back",
   OVERLAP: "Overlapping",
   ODD_HOURS: "Odd hours",
   TIME_ORDER: "End before start",
   SAME_SPOT: "Same spot",
-  SAME_COORDS: "Copied GPS point",
-  IMPOSSIBLE_TRAVEL: "Impossible travel",
+  SAME_COORDS: "Copied GPS",
 };
 
-const LOCATION_CODES = new Set(["SAME_SPOT", "SAME_COORDS", "IMPOSSIBLE_TRAVEL"]);
+const LOCATION_CODES = new Set(["SAME_SPOT", "SAME_COORDS"]);
 
 const COLORS = {
   ok: "#206542",
@@ -47,39 +47,159 @@ function pointKind(p) {
 }
 
 /**
- * Where responses were collected. Heat map shows where most interviews happened;
- * Points shows each response, coloured by warning type.
- * points: [{ r, a, la, lo, t, d, f: [codes] }]
+ * Where responses were collected across Africa. Includes Country, State/Region,
+ * and Agent slicers (auto-detecting Country and State from GPS coordinates even
+ * when those columns are absent), plus Heat map / Points view toggle.
  */
-export default function FieldMap({ points, agents = [] }) {
+export default function FieldMap({
+  points = [],
+  agents = [],
+  resolvedData = null,
+  countryFilter: controlledCountry,
+  onCountryChange,
+  stateFilter: controlledState,
+  onStateChange,
+  agentFilter: controlledAgent,
+  onAgentChange,
+  mode: controlledMode,
+  onModeChange,
+  onlyWarnings: controlledWarnings,
+  onOnlyWarningsChange,
+}) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const leafletRef = useRef(null);
   const layerRef = useRef(null);
+  const boundaryLayerRef = useRef(null);
   const lastBoundsKey = useRef("");
+
   const [ready, setReady] = useState(false);
   const [loadError, setLoadError] = useState("");
-  const [mode, setMode] = useState("heat");
-  const [agentFilter, setAgentFilter] = useState("all");
-  const [onlyWarnings, setOnlyWarnings] = useState(false);
+  const [localGeoData, setLocalGeoData] = useState({ points, loadedGeos: {} });
+
+  const [internalMode, setInternalMode] = useState("heat");
+  const [internalCountry, setInternalCountry] = useState("all");
+  const [internalState, setInternalState] = useState("all");
+  const [internalAgent, setInternalAgent] = useState("all");
+  const [internalWarnings, setInternalWarnings] = useState(false);
+
+  const mode = controlledMode !== undefined ? controlledMode : internalMode;
+  const setMode = onModeChange || setInternalMode;
+
+  const countryFilter = controlledCountry !== undefined ? controlledCountry : internalCountry;
+  const setCountryFilter = (val) => {
+    if (onCountryChange) onCountryChange(val);
+    else {
+      setInternalCountry(val);
+      setInternalState("all");
+      setInternalAgent("all");
+    }
+  };
+
+  const stateFilter = controlledState !== undefined ? controlledState : internalState;
+  const setStateFilter = (val) => {
+    if (onStateChange) onStateChange(val);
+    else {
+      setInternalState(val);
+      setInternalAgent("all");
+    }
+  };
+
+  const agentFilter = controlledAgent !== undefined ? controlledAgent : internalAgent;
+  const setAgentFilter = onAgentChange || setInternalAgent;
+
+  const onlyWarnings = controlledWarnings !== undefined ? controlledWarnings : internalWarnings;
+  const setOnlyWarnings = onOnlyWarningsChange || setInternalWarnings;
+
+  useEffect(() => {
+    if (resolvedData) return;
+    let cancelled = false;
+    setLocalGeoData({ points, loadedGeos: {} });
+    resolveFieldPoints(points).then((res) => {
+      if (!cancelled) setLocalGeoData(res);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [points, resolvedData]);
+
+  const effectivePoints = resolvedData?.points || localGeoData.points || points;
+  const loadedGeos = resolvedData?.loadedGeos || localGeoData.loadedGeos || {};
+
+  const agentNames = useMemo(
+    () => new Map(agents.map((a) => [a.agent_id, a.agent_name || a.agent_id])),
+    [agents]
+  );
+
+  // Country slicer options built from resolved points
+  const countryOptions = useMemo(() => {
+    const counts = new Map();
+    for (const p of effectivePoints) {
+      if (!p.c) continue;
+      const cur = counts.get(p.c) || { code: p.c, name: p.cn || COUNTRIES[p.c]?.name || p.c, count: 0 };
+      cur.count += 1;
+      counts.set(p.c, cur);
+    }
+    return Array.from(counts.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [effectivePoints]);
+
+  // State/Region slicer options filtered by selected country (or across all countries)
+  const stateOptions = useMemo(() => {
+    const counts = new Map();
+    for (const p of effectivePoints) {
+      if (countryFilter !== "all" && p.c !== countryFilter) continue;
+      if (!p.s) continue;
+      const key = countryFilter === "all" ? `${p.c || ""}|${p.s}` : p.s;
+      const cur = counts.get(key) || {
+        value: p.s,
+        cc: p.c || "",
+        label: countryFilter === "all" && countryOptions.length > 1 && p.cn ? `${p.s} (${p.cn})` : p.s,
+        count: 0,
+      };
+      cur.count += 1;
+      counts.set(key, cur);
+    }
+    return Array.from(counts.values()).sort((a, b) => a.label.localeCompare(b.label));
+  }, [effectivePoints, countryFilter, countryOptions.length]);
+
+  const stateLevelLabel = useMemo(() => {
+    if (countryFilter !== "all" && COUNTRIES[countryFilter]?.level1Plural) {
+      return `All ${COUNTRIES[countryFilter].level1Plural.toLowerCase()}`;
+    }
+    return "All states / regions";
+  }, [countryFilter]);
+
+  // Points matching Country + State slicers (used to scope the Agent dropdown)
+  const locationPoints = useMemo(
+    () =>
+      effectivePoints.filter(
+        (p) =>
+          (countryFilter === "all" || p.c === countryFilter) &&
+          (stateFilter === "all" || p.s === stateFilter)
+      ),
+    [effectivePoints, countryFilter, stateFilter]
+  );
 
   const agentOptions = useMemo(() => {
-    const names = new Map(agents.map((a) => [a.agent_id, a.agent_name]));
     const counts = new Map();
-    for (const p of points) counts.set(p.a, (counts.get(p.a) || 0) + 1);
+    for (const p of locationPoints) counts.set(p.a, (counts.get(p.a) || 0) + 1);
     return Array.from(counts.keys())
-      .sort()
-      .map((id) => ({ id, name: names.get(id) || "", count: counts.get(id) }));
-  }, [points, agents]);
+      .map((id) => ({
+        id,
+        name: agentNames.get(id) || id,
+        count: counts.get(id),
+      }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [locationPoints, agentNames]);
 
   const visible = useMemo(
     () =>
-      points.filter(
+      locationPoints.filter(
         (p) =>
           (agentFilter === "all" || p.a === agentFilter) &&
           (!onlyWarnings || (p.f && p.f.length > 0))
       ),
-    [points, agentFilter, onlyWarnings]
+    [locationPoints, agentFilter, onlyWarnings]
   );
 
   // Create the map once
@@ -88,7 +208,7 @@ export default function FieldMap({ points, agents = [] }) {
     (async () => {
       try {
         const L = (await import("leaflet")).default;
-        window.L = L; // the heat map plugin expects a global L
+        window.L = L;
         await import("leaflet.heat");
         if (cancelled || !containerRef.current || mapRef.current) return;
         const map = L.map(containerRef.current, {
@@ -101,7 +221,7 @@ export default function FieldMap({ points, agents = [] }) {
           attribution:
             '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         }).addTo(map);
-        map.setView([9.08, 8.68], 6); // Nigeria until data loads
+        map.setView([9.08, 8.68], 6);
         map.on("focus", () => map.scrollWheelZoom.enable());
         map.on("blur", () => map.scrollWheelZoom.disable());
         leafletRef.current = L;
@@ -120,17 +240,53 @@ export default function FieldMap({ points, agents = [] }) {
     };
   }, []);
 
-  // Draw the current layer
+  // Draw optional selected State polygon outline + data layer
   useEffect(() => {
     const L = leafletRef.current;
     const map = mapRef.current;
     if (!ready || !L || !map) return;
 
+    if (boundaryLayerRef.current) {
+      map.removeLayer(boundaryLayerRef.current);
+      boundaryLayerRef.current = null;
+    }
+
+    if (stateFilter !== "all") {
+      const candidateCodes =
+        countryFilter !== "all"
+          ? [countryFilter]
+          : Array.from(new Set(locationPoints.map((p) => p.c).filter(Boolean)));
+      for (const cc of candidateCodes) {
+        const geo = loadedGeos[cc]?.geoJson;
+        if (!geo?.features) continue;
+        const matchFeature = geo.features.find((f) => f.properties?.name === stateFilter);
+        if (matchFeature) {
+          boundaryLayerRef.current = L.geoJSON(matchFeature, {
+            style: {
+              color: "#206542",
+              weight: 2,
+              dashArray: "5 4",
+              fillColor: "#206542",
+              fillOpacity: 0.04,
+            },
+            interactive: false,
+          }).addTo(map);
+          break;
+        }
+      }
+    }
+
     if (layerRef.current) {
       map.removeLayer(layerRef.current);
       layerRef.current = null;
     }
-    if (visible.length === 0) return;
+
+    if (visible.length === 0) {
+      if (boundaryLayerRef.current) {
+        map.fitBounds(boundaryLayerRef.current.getBounds().pad(0.1), { maxZoom: 12 });
+      }
+      return;
+    }
 
     if (mode === "heat") {
       layerRef.current = L.heatLayer(
@@ -145,7 +301,6 @@ export default function FieldMap({ points, agents = [] }) {
       ).addTo(map);
     } else {
       const group = L.featureGroup();
-      // Draw warnings last so they sit on top
       const ordered = [...visible].sort(
         (a, b) => (a.f?.length ? 1 : 0) - (b.f?.length ? 1 : 0)
       );
@@ -159,9 +314,12 @@ export default function FieldMap({ points, agents = [] }) {
           fillOpacity: 0.9,
         });
         const issues = (p.f || []).map((c) => FLAG_LABELS[c] || c);
+        const displayName = agentNames.get(p.a) || p.a;
+        const placeLabel = [p.s, p.cn].filter(Boolean).join(", ");
         marker.bindPopup(
           `<div class="map-popup">
-            <strong>${escapeHtml(p.a)}</strong>
+            <strong>${escapeHtml(displayName)}</strong>
+            ${placeLabel ? `<span class="map-popup-place">${escapeHtml(placeLabel)}</span>` : ""}
             <span>Row ${escapeHtml(p.r)}${p.t ? ` · ${escapeHtml(p.t)}` : ""}${
               p.d !== null && p.d !== undefined ? ` · ${escapeHtml(fmtSeconds(p.d))}` : ""
             }</span>
@@ -177,16 +335,20 @@ export default function FieldMap({ points, agents = [] }) {
       layerRef.current = group.addTo(map);
     }
 
-    // Re-centre only when the set of points changes, not when switching view
-    const boundsKey = `${agentFilter}|${onlyWarnings}|${visible.length}`;
+    const boundsKey = `${countryFilter}|${stateFilter}|${agentFilter}|${onlyWarnings}|${visible.length}`;
     if (boundsKey !== lastBoundsKey.current) {
       lastBoundsKey.current = boundsKey;
       const bounds = L.latLngBounds(visible.map((p) => [p.la, p.lo]));
       map.fitBounds(bounds.pad(0.15), { maxZoom: 15 });
     }
-  }, [ready, visible, mode, agentFilter, onlyWarnings]);
+  }, [ready, visible, mode, countryFilter, stateFilter, agentFilter, onlyWarnings, agentNames, loadedGeos, locationPoints]);
 
   const warningCount = visible.filter((p) => p.f && p.f.length > 0).length;
+  const hasActiveFilter =
+    countryFilter !== "all" ||
+    stateFilter !== "all" ||
+    agentFilter !== "all" ||
+    onlyWarnings;
 
   return (
     <section className="saas-card field-map-card" aria-label="Where data was collected">
@@ -209,17 +371,50 @@ export default function FieldMap({ points, agents = [] }) {
           ))}
         </div>
 
+        {countryOptions.length > 0 && (
+          <select
+            aria-label="Filter by country"
+            className="run-switcher-select field-map-select"
+            value={countryFilter}
+            onChange={(e) => setCountryFilter(e.target.value)}
+          >
+            <option value="all">All countries ({effectivePoints.length})</option>
+            {countryOptions.map((c) => (
+              <option key={c.code} value={c.code}>
+                {c.name} ({c.count})
+              </option>
+            ))}
+          </select>
+        )}
+
+        {stateOptions.length > 0 && (
+          <select
+            aria-label="Filter by state or region"
+            className="run-switcher-select field-map-select"
+            value={stateFilter}
+            onChange={(e) => setStateFilter(e.target.value)}
+          >
+            <option value="all">
+              {stateLevelLabel} ({stateOptions.length})
+            </option>
+            {stateOptions.map((s) => (
+              <option key={`${s.cc}|${s.value}`} value={s.value}>
+                {s.label} ({s.count})
+              </option>
+            ))}
+          </select>
+        )}
+
         <select
           aria-label="Show one agent on the map"
-          className="run-switcher-select"
+          className="run-switcher-select field-map-select"
           value={agentFilter}
           onChange={(e) => setAgentFilter(e.target.value)}
         >
-          <option value="all">All agents ({points.length})</option>
+          <option value="all">All agents ({agentOptions.length})</option>
           {agentOptions.map((o) => (
             <option key={o.id} value={o.id}>
-              {o.id}
-              {o.name && o.name !== o.id ? ` · ${o.name}` : ""} ({o.count})
+              {o.name} ({o.count})
             </option>
           ))}
         </select>
@@ -232,6 +427,28 @@ export default function FieldMap({ points, agents = [] }) {
           />
           Only warnings
         </label>
+
+        {hasActiveFilter && (
+          <button
+            type="button"
+            className="neutral-btn field-map-reset"
+            onClick={() => {
+              if (onCountryChange) {
+                onCountryChange("all");
+                onStateChange?.("all");
+                onAgentChange?.("all");
+                onOnlyWarningsChange?.(false);
+              } else {
+                setInternalCountry("all");
+                setInternalState("all");
+                setInternalAgent("all");
+                setInternalWarnings(false);
+              }
+            }}
+          >
+            Reset
+          </button>
+        )}
 
         <span className="field-map-count tabular-nums">
           {visible.length} responses · {warningCount} with warnings
@@ -248,7 +465,7 @@ export default function FieldMap({ points, agents = [] }) {
         />
         {loadError && <p className="field-map-error">{loadError}</p>}
         {ready && visible.length === 0 && (
-          <p className="field-map-empty">No responses to show.</p>
+          <p className="field-map-empty">No responses match the selected filters.</p>
         )}
       </div>
 

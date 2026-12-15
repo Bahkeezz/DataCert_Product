@@ -83,6 +83,7 @@ export default function ClearanceReportPage() {
 
 
   const [selectedAgentForReport, setSelectedAgentForReport] = useState(null);
+  const [returnTab, setReturnTab] = useState("overview");
   const [showClearedPrintSheet, setShowClearedPrintSheet] = useState(false);
 
   // Archive & Replace state
@@ -140,7 +141,9 @@ export default function ClearanceReportPage() {
     const params = new URLSearchParams(window.location.search);
     const rId = params.get("runId") || "";
     const aId = params.get("agentId") || "";
+    const tabParam = params.get("tab") || "";
     if (aId) setSelectedAgentForReport(aId);
+    if (tabParam) setReturnTab(tabParam);
     loadClearance(rId);
 
     // Ops email is remembered on this device; the M&E name comes from the account
@@ -571,7 +574,15 @@ export default function ClearanceReportPage() {
   return (
     <main id="main-content" className="workspace-stack" tabIndex={-1}>
       <div className="results-topbar no-print">
-        <h1 className="page-heading">Approve Payments</h1>
+        <div className="clearance-title-group">
+          <Link
+            href={`/dqa-score?runId=${activeRun.id}&tab=${encodeURIComponent(returnTab || "overview")}`}
+            className="neutral-btn clearance-back-btn"
+          >
+            &lt;- Back to Quality Score
+          </Link>
+          <h1 className="page-heading">Approve Payments</h1>
+        </div>
 
         <div className="action-bar">
           <RefreshButton
