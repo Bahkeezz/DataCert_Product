@@ -60,7 +60,12 @@ export async function POST(request, context) {
     }
 
     const source = await loadRunRows(run, { secrets: body, userId: user.id });
-    const result = evaluateRunRows(run, source);
+    const minMinutes = Number(body?.minInterviewMinutes);
+    const overrides =
+      Number.isFinite(minMinutes) && minMinutes > 0
+        ? { minInterviewSeconds: Math.round(minMinutes * 60) }
+        : {};
+    const result = evaluateRunRows(run, source, overrides);
     const { keptDecisions } = await saveRescoredRun(run, user.id, result, { touchSync: true });
 
     return NextResponse.json({

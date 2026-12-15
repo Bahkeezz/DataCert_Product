@@ -149,6 +149,9 @@ export default function DqaScoreDashboardPage() {
   const [fbPage, setFbPage] = useState(1);
   const [inspectedBehaviourAgentId, setInspectedBehaviourAgentId] = useState(null);
   const [fbModalViewMode, setFbModalViewMode] = useState("flagged"); // "flagged" | "all"
+  const [editingMinBench, setEditingMinBench] = useState(false);
+  const [minBenchInput, setMinBenchInput] = useState("");
+  const [isUpdatingBench, setIsUpdatingBench] = useState(false);
   const [resolvedGeoData, setResolvedGeoData] = useState({ points: [], loadedGeos: {} });
 
   // Manual Clear (Overlook) state
@@ -248,14 +251,17 @@ export default function DqaScoreDashboardPage() {
     [activeRun]
   );
 
-  // Lazy-resolve Country & State boundaries for all GPS points (even without Country/State columns)
   useEffect(() => {
-    let cancelled = false;
     setFbCountryFilter("all");
     setFbStateFilter("all");
     setFbAgentFilter("all");
     setFbPage(1);
     setInspectedBehaviourAgentId(null);
+  }, [activeRun?.id]);
+
+  // Lazy-resolve Country & State boundaries for all GPS points (even without Country/State columns)
+  useEffect(() => {
+    let cancelled = false;
     if (fieldPoints.length === 0) {
       setResolvedGeoData({ points: [], loadedGeos: {} });
       return;
@@ -637,6 +643,39 @@ export default function DqaScoreDashboardPage() {
       setErrorMessage("We couldn't reach DataCert. Check your internet connection and try again.");
     } finally {
       setIsBusy(false);
+    }
+  }
+
+  async function handleSaveMinBenchmark(e) {
+    e.preventDefault();
+    const mins = Number(minBenchInput);
+    if (!Number.isFinite(mins) || mins <= 0) {
+      setErrorMessage("Enter a minimum time greater than 0 minutes.");
+      return;
+    }
+    setErrorMessage("");
+    setFeedbackMsg("");
+    setIsUpdatingBench(true);
+    try {
+      const res = await fetch(`/api/dqa-runs/${activeRun.id}/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ minInterviewMinutes: mins }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMessage(
+          data.error || "Could not re-check with that minimum time. Try again."
+        );
+        return;
+      }
+      setEditingMinBench(false);
+      setFeedbackMsg(`Minimum time updated to ${mins} min and check re-scored.`);
+      await loadRun(activeRun.id);
+    } catch {
+      setErrorMessage("Could not reach DataCert to update the minimum time.");
+    } finally {
+      setIsUpdatingBench(false);
     }
   }
 
@@ -1135,14 +1174,65 @@ export default function DqaScoreDashboardPage() {
             {hasTiming && (
               <>
                 <div className="fb-stat fb-stat-bench">
-                  <span className="fb-stat-label">Minimum time allowed</span>
-                  <strong className="fb-stat-value tabular-nums">
-                    {fmtSeconds(fieldSummary.min_seconds)}
-                  </strong>
+                  <div className="fb-bench-head">
+                    <span className="fb-stat-label">Minimum time allowed</span>
+                    {isLiveSource && !editingMinBench && (
+                      <button
+                        type="button"
+                        className="link-inline-btn fb-bench-change"
+                        onClick={() => {
+                          setMinBenchInput(
+                            String(
+                              Math.max(
+                                1,
+                                Math.round((Number(fieldSummary.min_seconds || 300) / 60) * 10) / 10
+                              )
+                            )
+                          );
+                          setEditingMinBench(true);
+                        }}
+                      >
+                        Change
+                      </button>
+                    )}
+                  </div>
+                  {editingMinBench ? (
+                    <form onSubmit={handleSaveMinBenchmark} className="fb-bench-form">
+                      <input
+                        type="number"
+                        min="0.5"
+                        step="0.5"
+                        className="saas-input fb-bench-input"
+                        aria-label="Minimum interview minutes"
+                        value={minBenchInput}
+                        onChange={(e) => setMinBenchInput(e.target.value)}
+                      />
+                      <span className="fb-bench-unit">min</span>
+                      <button
+                        type="submit"
+                        className="secondary-btn fb-bench-apply"
+                        disabled={isUpdatingBench}
+                      >
+                        {isUpdatingBench ? "Saving..." : "Apply"}
+                      </button>
+                      <button
+                        type="button"
+                        className="neutral-btn fb-bench-apply"
+                        disabled={isUpdatingBench}
+                        onClick={() => setEditingMinBench(false)}
+                      >
+                        Cancel
+                      </button>
+                    </form>
+                  ) : (
+                    <strong className="fb-stat-value tabular-nums">
+                      {fmtSeconds(fieldSummary.min_seconds)}
+                    </strong>
+                  )}
                   <span className="fb-stat-hint">
                     {fieldSummary.min_source === "auto"
                       ? `Auto benchmark (${fieldSummary.question_count} questions)`
-                      : "Benchmark set at upload"}
+                      : "Custom benchmark"}
                   </span>
                 </div>
                 <div className="fb-stat">
