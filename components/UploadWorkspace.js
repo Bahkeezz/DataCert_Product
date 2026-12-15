@@ -421,13 +421,17 @@ export default function UploadWorkspace() {
     !isFetchingKobo &&
     !isFetchingLiveLink &&
     !isPreviewingAthena;
+  const isGeneralPreAnalysis = checkPurpose === "general_dataset";
   const canOpenStep3 =
-    canOpenStep2 && Boolean(columnMapping.unique_key_column);
+    canOpenStep2 &&
+    (Boolean(columnMapping.unique_key_column) || isGeneralPreAnalysis);
 
   const showFarmerFields =
-    entityScope === "farmer" || entityScope === "field_survey_both";
+    !isGeneralPreAnalysis &&
+    (entityScope === "farmer" || entityScope === "field_survey_both");
   const showAgentFields =
-    entityScope === "agent" || entityScope === "field_survey_both";
+    !isGeneralPreAnalysis &&
+    (entityScope === "agent" || entityScope === "field_survey_both");
 
   const loadLiveRuns = useCallback(async () => {
     try {
@@ -626,7 +630,12 @@ export default function UploadWorkspace() {
     const auto = autoDetectMapping(cols);
     setDetectedColumns(cols);
     setGpsMode(auto.gpsMode);
-    setColumnMapping(auto.mapping);
+    setColumnMapping({
+      ...auto.mapping,
+      unique_key_column:
+        auto.mapping.unique_key_column ||
+        (checkPurpose === "general_dataset" ? "__all_rows__" : ""),
+    });
 
     if (
       auto.mapping.agent_id_column !== "__none__" ||
@@ -1097,33 +1106,47 @@ export default function UploadWorkspace() {
       return;
     }
 
-    if (!columnMapping.unique_key_column) {
+    if (!columnMapping.unique_key_column && !isGeneralPreAnalysis) {
       setErrorMessage("Choose the column that gives each response its own ID (for example, submission ID).");
       return;
     }
 
     const effectiveMapping = {
       ...columnMapping,
+      unique_key_column:
+        columnMapping.unique_key_column ||
+        (isGeneralPreAnalysis ? "__all_rows__" : ""),
       ...(gpsMode === "single"
         ? { gps_lat_column: "__none__", gps_lon_column: "__none__" }
         : { gps_column: "__none__" }),
-      ...(entityScope === "farmer"
+      ...(isGeneralPreAnalysis
         ? {
+            farmer_name_column: "__none__",
+            plot_size_column: "__none__",
+            gps_column: "__none__",
+            gps_lat_column: "__none__",
+            gps_lon_column: "__none__",
             agent_id_column: "__none__",
             agent_name_column: "__none__",
             agent_contact_column: "__none__",
           }
-        : entityScope === "agent"
+        : entityScope === "farmer"
           ? {
-              farmer_name_column: "__none__",
-              phone_column: "__none__",
-              gps_column: "__none__",
-              gps_lat_column: "__none__",
-              gps_lon_column: "__none__",
-              plot_size_column: "__none__",
-              date_column: "__none__",
+              agent_id_column: "__none__",
+              agent_name_column: "__none__",
+              agent_contact_column: "__none__",
             }
-          : {}),
+          : entityScope === "agent"
+            ? {
+                farmer_name_column: "__none__",
+                phone_column: "__none__",
+                gps_column: "__none__",
+                gps_lat_column: "__none__",
+                gps_lon_column: "__none__",
+                plot_size_column: "__none__",
+                date_column: "__none__",
+              }
+            : {}),
     };
 
     const activeSheetToSave = isLiveLink ? liveSelectedSheet : selectedSheet;
@@ -1240,7 +1263,7 @@ export default function UploadWorkspace() {
 
   function handleAdvanceToStep3() {
     setErrorMessage("");
-    if (!columnMapping.unique_key_column) {
+    if (!columnMapping.unique_key_column && !isGeneralPreAnalysis) {
       setErrorMessage("Choose the column that gives each response its own ID before you continue.");
       return;
     }
@@ -1256,7 +1279,18 @@ export default function UploadWorkspace() {
         : selectedFile?.name || "Uploaded Dataset";
 
   const mappedColumnsSummary = [
-    ["Unique ID", columnMapping.unique_key_column],
+    [
+      isGeneralPreAnalysis ? "Unique ID" : "Response ID",
+      columnMapping.unique_key_column === "__all_rows__"
+        ? "Full row duplicate check"
+        : columnMapping.unique_key_column,
+    ],
+    ...(isGeneralPreAnalysis
+      ? [
+          ["Date Column", columnMapping.date_column],
+          ["Phone Column", columnMapping.phone_column],
+        ]
+      : []),
     ...(showFarmerFields
       ? [
           ["Farmer Name", columnMapping.farmer_name_column],
@@ -1275,9 +1309,13 @@ export default function UploadWorkspace() {
           ["Agent Contact", columnMapping.agent_contact_column],
         ]
       : []),
-    ["Country", columnMapping.country_column],
-    ["State / County", columnMapping.state_column],
-    ["LGA / Sub-county", columnMapping.lga_column],
+    ...(!isGeneralPreAnalysis
+      ? [
+          ["Country", columnMapping.country_column],
+          ["State / County", columnMapping.state_column],
+          ["LGA / Sub-county", columnMapping.lga_column],
+        ]
+      : []),
   ].filter(([, col]) => col && col !== "__none__");
 
   const isShowingLiveView =
@@ -1980,7 +2018,7 @@ export default function UploadWorkspace() {
 
                   <div className="field-group">
                     <label htmlFor="unique-key-select" className="field-label">
-                      Response ID column
+                      {isGeneralPreAnalysis ? "Primary ID column (optional)" : "Response ID column"}
                     </label>
                     <select
                       id="unique-key-select"
@@ -1994,7 +2032,15 @@ export default function UploadWorkspace() {
                         if (errorMessage) setErrorMessage("");
                       }}
                     >
-                      <option value="">Choose the column with a unique ID per response</option>
+                      {isGeneralPreAnalysis ? (
+                        <option value="__all_rows__">
+                          No ID column (check exact duplicate rows)
+                        </option>
+                      ) : (
+                        <option value="">
+                          Choose the column with a unique ID per response
+                        </option>
+                      )}
                       {detectedColumns.map((col) => (
                         <option key={col} value={col}>
                           {col}
@@ -2011,10 +2057,24 @@ export default function UploadWorkspace() {
                       id="check-purpose-select"
                       className="saas-select"
                       value={checkPurpose}
-                      onChange={(e) => setCheckPurpose(e.target.value)}
+                      onChange={(e) => {
+                        const next = e.target.value;
+                        setCheckPurpose(next);
+                        if (next === "general_dataset" && !columnMapping.unique_key_column) {
+                          setColumnMapping((prev) => ({
+                            ...prev,
+                            unique_key_column: "__all_rows__",
+                          }));
+                        } else if (next === "field_survey" && columnMapping.unique_key_column === "__all_rows__") {
+                          setColumnMapping((prev) => ({
+                            ...prev,
+                            unique_key_column: "",
+                          }));
+                        }
+                      }}
                     >
-                      <option value="field_survey">Paying field agents</option>
-                      <option value="general_dataset">Analysis only (no payments)</option>
+                      <option value="field_survey">Field survey (agents and respondents)</option>
+                      <option value="general_dataset">General dataset (pre-analysis, any data)</option>
                     </select>
                   </div>
 
@@ -2035,56 +2095,113 @@ export default function UploadWorkspace() {
                 </div>
 
                 <div className="mapping-panel">
-                  <div className="mapping-top-stack">
-                    <div className="field-group">
-                      <span className="field-label">
-                        Who is in this data?
-                      </span>
-                      <div
-                        className="segmented-control-3"
-                        role="radiogroup"
-                        aria-label="Who is in this data?"
-                      >
-                        {ENTITY_SCOPES.map((opt) => (
-                          <button
-                            key={opt.value}
-                            type="button"
-                            role="radio"
-                            aria-checked={entityScope === opt.value}
-                            className={`segment-btn ${
-                              entityScope === opt.value ? "segment-btn-active" : ""
-                            }`}
-                            onClick={() => setEntityScope(opt.value)}
-                          >
-                            {opt.label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    {savedMappings.length > 0 && (
+                  {!isGeneralPreAnalysis ? (
+                    <div className="mapping-top-stack">
                       <div className="field-group">
-                        <label htmlFor="saved-template-select" className="field-label">
-                          Use saved column matches
-                        </label>
-                        <select
-                          id="saved-template-select"
-                          className="saas-select"
-                          value={selectedSavedTemplate}
-                          onChange={(e) => applySavedMappingTemplate(e.target.value)}
+                        <span className="field-label">
+                          Who is in this data?
+                        </span>
+                        <div
+                          className="segmented-control-3"
+                          role="radiogroup"
+                          aria-label="Who is in this data?"
                         >
-                          <option value="">None (we matched columns automatically)</option>
-                          {savedMappings.map((m) => (
-                            <option key={m.template_name} value={m.template_name}>
-                              {m.template_name}
-                            </option>
+                          {ENTITY_SCOPES.map((opt) => (
+                            <button
+                              key={opt.value}
+                              type="button"
+                              role="radio"
+                              aria-checked={entityScope === opt.value}
+                              className={`segment-btn ${
+                                entityScope === opt.value ? "segment-btn-active" : ""
+                              }`}
+                              onClick={() => setEntityScope(opt.value)}
+                            >
+                              {opt.label}
+                            </button>
                           ))}
-                        </select>
+                        </div>
                       </div>
-                    )}
-                  </div>
+
+                      {savedMappings.length > 0 && (
+                        <div className="field-group">
+                          <label htmlFor="saved-template-select" className="field-label">
+                            Use saved column matches
+                          </label>
+                          <select
+                            id="saved-template-select"
+                            className="saas-select"
+                            value={selectedSavedTemplate}
+                            onChange={(e) => applySavedMappingTemplate(e.target.value)}
+                          >
+                            <option value="">None (we matched columns automatically)</option>
+                            {savedMappings.map((m) => (
+                              <option key={m.template_name} value={m.template_name}>
+                                {m.template_name}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="preanalysis-banner">
+                      <strong>Pre-analysis quality checks enabled:</strong> DataCert will automatically check blank cells across all columns, mixed or broken numbers/dates/emails, and duplicate IDs or rows.
+                    </div>
+                  )}
 
                   <div className="mapping-grid">
+                    {isGeneralPreAnalysis && (
+                      <>
+                        <div className="field-group">
+                          <label htmlFor="map-pre-date" className="field-label">
+                            Date column (optional)
+                          </label>
+                          <select
+                            id="map-pre-date"
+                            className="saas-select"
+                            value={columnMapping.date_column}
+                            onChange={(e) =>
+                              setColumnMapping((p) => ({
+                                ...p,
+                                date_column: e.target.value,
+                              }))
+                            }
+                          >
+                            <option value="__none__">Auto-detect dates</option>
+                            {detectedColumns.map((col) => (
+                              <option key={col} value={col}>
+                                {col}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div className="field-group">
+                          <label htmlFor="map-pre-phone" className="field-label">
+                            Phone column (optional)
+                          </label>
+                          <select
+                            id="map-pre-phone"
+                            className="saas-select"
+                            value={columnMapping.phone_column}
+                            onChange={(e) =>
+                              setColumnMapping((p) => ({
+                                ...p,
+                                phone_column: e.target.value,
+                              }))
+                            }
+                          >
+                            <option value="__none__">Not in my data</option>
+                            {detectedColumns.map((col) => (
+                              <option key={col} value={col}>
+                                {col}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      </>
+                    )}
                     {showFarmerFields && (
                       <>
                         <div className="field-group">
@@ -2340,63 +2457,67 @@ export default function UploadWorkspace() {
                       </>
                     )}
 
-                    <div className="map-section-label">Location</div>
-                    {[
-                      ["map-country", "Country", "country_column"],
-                      ["map-state", "State / County", "state_column"],
-                      ["map-lga", "LGA / Sub-county", "lga_column"],
-                    ].map(([id, label, key]) => (
-                      <div className="field-group" key={key}>
-                        <label htmlFor={id} className="field-label">
-                          {label}
-                        </label>
-                        <select
-                          id={id}
-                          className="saas-select"
-                          value={columnMapping[key] || "__none__"}
-                          onChange={(e) =>
-                            setColumnMapping((p) => ({ ...p, [key]: e.target.value }))
-                          }
-                        >
-                          <option value="__none__">Not in my data</option>
-                          {detectedColumns.map((col) => (
-                            <option key={col} value={col}>
-                              {col}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-                    ))}
-                    {(columnMapping.country_column || "__none__") === "__none__" && (
-                      <fieldset className="field-group country-pick">
-                        <legend className="field-label">Countries in this data</legend>
-                        <div className="country-pick-row">
-                          {COUNTRY_CHOICES.map((c) => {
-                            const list = columnMapping.fallback_countries || [];
-                            const on = list.includes(c.code);
-                            return (
-                              <label key={c.code} className={`check-chip ${on ? "check-chip-on" : ""}`}>
-                                <input
-                                  type="checkbox"
-                                  checked={on}
-                                  onChange={() =>
-                                    setColumnMapping((p) => {
-                                      const cur = p.fallback_countries || [];
-                                      return {
-                                        ...p,
-                                        fallback_countries: on
-                                          ? cur.filter((x) => x !== c.code)
-                                          : [...cur, c.code],
-                                      };
-                                    })
-                                  }
-                                />
-                                {c.name}
-                              </label>
-                            );
-                          })}
-                        </div>
-                      </fieldset>
+                    {!isGeneralPreAnalysis && (
+                      <>
+                        <div className="map-section-label">Location</div>
+                        {[
+                          ["map-country", "Country", "country_column"],
+                          ["map-state", "State / County", "state_column"],
+                          ["map-lga", "LGA / Sub-county", "lga_column"],
+                        ].map(([id, label, key]) => (
+                          <div className="field-group" key={key}>
+                            <label htmlFor={id} className="field-label">
+                              {label}
+                            </label>
+                            <select
+                              id={id}
+                              className="saas-select"
+                              value={columnMapping[key] || "__none__"}
+                              onChange={(e) =>
+                                setColumnMapping((p) => ({ ...p, [key]: e.target.value }))
+                              }
+                            >
+                              <option value="__none__">Not in my data</option>
+                              {detectedColumns.map((col) => (
+                                <option key={col} value={col}>
+                                  {col}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        ))}
+                        {(columnMapping.country_column || "__none__") === "__none__" && (
+                          <fieldset className="field-group country-pick">
+                            <legend className="field-label">Countries in this data</legend>
+                            <div className="country-pick-row">
+                              {COUNTRY_CHOICES.map((c) => {
+                                const list = columnMapping.fallback_countries || [];
+                                const on = list.includes(c.code);
+                                return (
+                                  <label key={c.code} className={`check-chip ${on ? "check-chip-on" : ""}`}>
+                                    <input
+                                      type="checkbox"
+                                      checked={on}
+                                      onChange={() =>
+                                        setColumnMapping((p) => {
+                                          const cur = p.fallback_countries || [];
+                                          return {
+                                            ...p,
+                                            fallback_countries: on
+                                              ? cur.filter((x) => x !== c.code)
+                                              : [...cur, c.code],
+                                          };
+                                        })
+                                      }
+                                    />
+                                    {c.name}
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </fieldset>
+                        )}
+                      </>
                     )}
 
                     <div className="field-group">
@@ -2471,8 +2592,8 @@ export default function UploadWorkspace() {
                       <span className="review-stat-label">Purpose and scoring</span>
                       <strong className="review-stat-value">
                         {checkPurpose === "field_survey"
-                          ? "Paying field agents"
-                          : "Analysis only"}
+                          ? "Field survey"
+                          : "General dataset (pre-analysis)"}
                         {" · "}
                         {scoringMode === "weighted" ? "Weighted" : "Equal"}
                       </strong>

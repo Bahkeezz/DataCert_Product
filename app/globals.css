@@ -248,6 +248,11 @@ select:focus-visible,
   display: flex;
   flex-direction: column;
   gap: var(--space-6);
+  min-width: 0;
+}
+.workspace-stack > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .page-intro {
@@ -835,7 +840,10 @@ select:focus-visible,
 }
 
 .table-scroll-wrap {
+  position: relative;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   overflow-x: auto;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -6965,7 +6973,7 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
 }
 
 /* ---------- Flagged summary search, clickable rows & instant breakdown modal ---------- */
-.dqs-flagged-card { padding: 0; overflow: hidden; }
+.dqs-flagged-card { padding: 0; overflow: hidden; min-width: 0; max-width: 100%; }
 .dqs-flagged-toolbar {
   display: flex;
   align-items: center;
@@ -7153,4 +7161,14 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+}
+.preanalysis-banner {
+  background: #F0FAF4;
+  border: 1px solid #BBF7D0;
+  color: #14532D;
+  padding: 12px 14px;
+  border-radius: 10px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  margin-bottom: 14px;
 }

@@ -553,6 +553,26 @@ export default function DqaScoreDashboardPage() {
     safeFlaggedPage * PAGE_SIZE
   );
 
+  const filteredFlaggedRows = useMemo(() => {
+    const q = flaggedSearch.trim().toLowerCase();
+    if (!q) return openFlags;
+    return openFlags.filter((f) => {
+      const dim = DIMENSION_LABELS[f.dimension_name] || f.dimension_name || "";
+      const hay = `row ${f.row_number} ${f.unique_key_value || ""} ${dim} ${f.error_message || ""}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [openFlags, flaggedSearch]);
+
+  const totalFlaggedRowPages = Math.max(
+    1,
+    Math.ceil(filteredFlaggedRows.length / PAGE_SIZE)
+  );
+  const safeFlaggedRowPage = Math.min(flaggedPage, totalFlaggedRowPages);
+  const pagedFlaggedRows = filteredFlaggedRows.slice(
+    (safeFlaggedRowPage - 1) * PAGE_SIZE,
+    safeFlaggedRowPage * PAGE_SIZE
+  );
+
   const selectedAgentGroup = useMemo(
     () =>
       selectedAgentId
@@ -1008,7 +1028,7 @@ export default function DqaScoreDashboardPage() {
           >
             <span>Needs fixing</span>
             <span className="dqs-tab-count dqs-count-warn tabular-nums">
-              {flaggedAgentGroups.length}
+              {hasMappedAgents ? flaggedAgentGroups.length : openFlags.length}
             </span>
           </button>
 
@@ -1294,9 +1314,7 @@ export default function DqaScoreDashboardPage() {
                           {c.label}
                         </th>
                       ))}
-                      <th scope="col" className="actions-col">
-                        <span className="sr-only">Actions</span>
-                      </th>
+                      <th scope="col" className="actions-col" aria-label="Actions" />
                     </tr>
                   </thead>
                   <tbody>
@@ -1762,13 +1780,14 @@ export default function DqaScoreDashboardPage() {
       {activeSubTab === "flagged_agents" && (
         <div className="workspace-stack">
           {/* Export Actions Bar */}
-          {flaggedAgentGroups.length > 0 && (
+          {(hasMappedAgents ? flaggedAgentGroups.length > 0 : openFlags.length > 0) && (
             <section className="saas-card no-print" aria-label="Export options for flagged issues">
               <div className="results-topbar">
                 <div>
                   <h2 className="card-subheading">
-                    {flaggedAgentGroups.length}{" "}
-                    {hasMappedAgents ? "need fixing" : "groups need fixing"}
+                    {hasMappedAgents
+                      ? `${flaggedAgentGroups.length} need fixing`
+                      : `${openFlags.length} issues need fixing`}
                   </h2>
                   <p className="page-tagline">
                     Export error lists, update the data in your connected source,
@@ -1795,12 +1814,156 @@ export default function DqaScoreDashboardPage() {
             </section>
           )}
 
-          {flaggedAgentGroups.length === 0 ? (
+          {(hasMappedAgents ? flaggedAgentGroups.length === 0 : openFlags.length === 0) ? (
             <section className="saas-card">
               <div className="clean-audit-banner">
-                0 open flagged rows remain. Switch to Cleared / Passed Agents to
-                export or print the clean roster.
+                {hasMappedAgents
+                  ? "0 open flagged rows remain. Switch to Passed agents to export or print the clean roster."
+                  : "0 open flagged rows remain. Switch to Passed rows to inspect or export clean records."}
               </div>
+            </section>
+          ) : !hasMappedAgents ? (
+            <section className="saas-card dqs-flagged-card" aria-label="Flagged rows">
+              <div className="dqs-flagged-toolbar">
+                <div>
+                  <h2 className="card-subheading">
+                    Flagged Rows ({filteredFlaggedRows.length})
+                  </h2>
+                  <span className="page-tagline">
+                    Review each row issue or mark acceptable exceptions as OK
+                  </span>
+                </div>
+                <input
+                  type="search"
+                  className="saas-input dqs-search-input"
+                  aria-label="Search flagged rows by row number, record ID, dimension, or issue"
+                  placeholder="Search row #, ID, dimension, or issue..."
+                  value={flaggedSearch}
+                  onChange={(e) => {
+                    setFlaggedSearch(e.target.value);
+                    setFlaggedPage(1);
+                  }}
+                />
+              </div>
+
+              {clearTarget?.mode === "row" && (
+                <form
+                  onSubmit={handleManualClearSubmit}
+                  className="manual-clear-box no-print"
+                  style={{ marginBottom: "14px" }}
+                >
+                  <div className="table-card-header">
+                    <strong>Mark row issue as OK</strong>
+                    <button
+                      type="button"
+                      className="neutral-btn"
+                      onClick={() => setClearTarget(null)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  <input
+                    type="text"
+                    className="saas-input"
+                    placeholder="Reason for marking OK (optional)"
+                    value={clearReason}
+                    onChange={(e) => setClearReason(e.target.value)}
+                  />
+                  <button
+                    type="submit"
+                    className="secondary-btn"
+                    style={{ alignSelf: "flex-start" }}
+                    disabled={isBusy}
+                  >
+                    {isBusy ? "Saving..." : "Confirm"}
+                  </button>
+                </form>
+              )}
+
+              <div className="table-scroll-wrap">
+                <table className="audit-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Row #</th>
+                      <th scope="col">Record ID</th>
+                      <th scope="col">Dimension</th>
+                      <th scope="col">What to fix</th>
+                      <th scope="col" className="actions-col no-print" aria-label="Action" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pagedFlaggedRows.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="empty-table-cell">
+                          No flagged rows match "{flaggedSearch}".
+                        </td>
+                      </tr>
+                    ) : (
+                      pagedFlaggedRows.map((item) => (
+                        <tr key={item.id}>
+                          <td className="row-num-cell">#{item.row_number}</td>
+                          <td className="key-cell">{item.unique_key_value}</td>
+                          <td>
+                            <span className="dim-pill">
+                              {DIMENSION_LABELS[item.dimension_name] || item.dimension_name}
+                            </span>
+                          </td>
+                          <td className="issue-cell">{item.error_message}</td>
+                          <td className="actions-col no-print">
+                            <button
+                              type="button"
+                              className="neutral-btn"
+                              onClick={() => {
+                                setClearTarget({
+                                  mode: "row",
+                                  agentId: item.agent_id || "Dataset",
+                                  rowId: item.id,
+                                });
+                                setClearReason("");
+                              }}
+                            >
+                              Mark as OK
+                            </button>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+
+              {filteredFlaggedRows.length > PAGE_SIZE && (
+                <div className="ld-footer">
+                  <span className="ld-footer-summary tabular-nums">
+                    Showing {(safeFlaggedRowPage - 1) * PAGE_SIZE + 1}-
+                    {Math.min(safeFlaggedRowPage * PAGE_SIZE, filteredFlaggedRows.length)}{" "}
+                    of {filteredFlaggedRows.length} issues
+                  </span>
+                  <div className="ld-pagination" role="navigation" aria-label="Flagged rows pagination">
+                    <button
+                      type="button"
+                      className="ld-page-btn"
+                      disabled={safeFlaggedRowPage <= 1}
+                      aria-label="Previous page"
+                      onClick={() => setFlaggedPage((p) => Math.max(1, p - 1))}
+                    >
+                      ‹
+                    </button>
+                    <span className="ld-page-num" aria-current="page">
+                      {safeFlaggedRowPage}
+                    </span>
+                    <button
+                      type="button"
+                      className="ld-page-btn"
+                      disabled={safeFlaggedRowPage >= totalFlaggedRowPages}
+                      aria-label="Next page"
+                      onClick={() => setFlaggedPage((p) => Math.min(totalFlaggedRowPages, p + 1))}
+                    >
+                      ›
+                    </button>
+                  </div>
+                </div>
+              )}
             </section>
           ) : (
             <>
