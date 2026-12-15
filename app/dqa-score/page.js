@@ -17,6 +17,68 @@ import {
 
 const PAGE_SIZE = 25;
 
+const SOURCE_LABELS = {
+  kobotoolbox_api: "KoboToolbox",
+  kobotoolbox_export: "KoboToolbox Export",
+  google_sheets: "Google Sheets",
+  google_forms: "Google Forms",
+  zoho_sheet: "Zoho Sheet",
+  zoho_forms: "Zoho Forms",
+  athena: "Amazon Athena",
+  excel_csv: "CSV / Excel Upload",
+};
+
+function formatRelativeTime(value) {
+  if (!value) return "just now";
+  const then = new Date(value).getTime();
+  if (Number.isNaN(then)) return "just now";
+  const mins = Math.max(0, Math.round((Date.now() - then) / 60000));
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins} ${mins === 1 ? "min" : "mins"} ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `${hrs} ${hrs === 1 ? "hr" : "hrs"} ago`;
+  const days = Math.round(hrs / 24);
+  return `${days} ${days === 1 ? "day" : "days"} ago`;
+}
+
+function DimIcon({ tier }) {
+  const props = {
+    width: 16,
+    height: 16,
+    viewBox: "0 0 24 24",
+    fill: "none",
+    stroke: "currentColor",
+    strokeWidth: 2,
+    strokeLinecap: "round",
+    strokeLinejoin: "round",
+    "aria-hidden": true,
+  };
+  if (tier === "pass") {
+    return (
+      <svg {...props}>
+        <circle cx="12" cy="12" r="9" />
+        <polyline points="8.5 12.5 11 15 15.5 9.5" />
+      </svg>
+    );
+  }
+  if (tier === "warn") {
+    return (
+      <svg {...props}>
+        <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+        <line x1="12" y1="9" x2="12" y2="13" />
+        <line x1="12" y1="17" x2="12.01" y2="17" />
+      </svg>
+    );
+  }
+  return (
+    <svg {...props}>
+      <circle cx="12" cy="12" r="9" />
+      <line x1="12" y1="8" x2="12" y2="12" />
+      <line x1="12" y1="16" x2="12.01" y2="16" />
+    </svg>
+  );
+}
+
 function fmtSeconds(totalSeconds) {
   if (totalSeconds === null || totalSeconds === undefined) return "–";
   const secs = Math.max(0, Math.round(Number(totalSeconds) || 0));
@@ -472,8 +534,37 @@ export default function DqaScoreDashboardPage() {
     safeCleanPage * PAGE_SIZE
   );
 
+  const scoreDelta = scoreNumber - greenThreshold;
+  const keyColumnLabel =
+    activeRun.column_mapping?.unique_key_column || activeRun.unique_key_field || "id";
+  const tabOrTable =
+    activeRun.column_mapping?.sheet_name ||
+    activeRun.source_config?.sheetName ||
+    activeRun.source_config?.table ||
+    activeRun.project_name;
+  const tabOrTableLabel =
+    activeRun.column_mapping?.sheet_name || activeRun.source_config?.sheetName
+      ? "Sheet Tab Name"
+      : activeRun.source_config?.table
+        ? "Warehouse Table"
+        : "Dataset Name";
+  const isLiveSource = [
+    "kobotoolbox_api",
+    "google_sheets",
+    "google_forms",
+    "zoho_sheet",
+    "zoho_forms",
+    "athena",
+  ].includes(activeRun.source_config?.platform || activeRun.source_platform);
+  const sourceLabel =
+    SOURCE_LABELS[activeRun.source_config?.platform || activeRun.source_platform] ||
+    "Uploaded File";
+  const lastValidatedText = formatRelativeTime(
+    activeRun.last_synced_at || activeRun.created_at
+  );
+
   return (
-    <main id="main-content" className="workspace-stack" tabIndex={-1}>
+    <main id="main-content" className="workspace-stack dqs-shell" tabIndex={-1}>
       <div className="print-only-header">
         <img src="/logo.svg" alt="DataCert" className="brand-logo" />
         <span className="gate-badge gate-muted">
@@ -487,122 +578,166 @@ export default function DqaScoreDashboardPage() {
         </span>
       </div>
 
-      {/* Page Top Header */}
-      <div className={`results-topbar ${isTargetedPrint ? "no-print" : ""}`}>
-        <div>
-          <h1 className="page-heading">Quality Score</h1>
-          <p className="page-tagline">
-            {activeRun.project_name} · {activeRun.total_rows} rows
-          </p>
-        </div>
+      {/* Breadcrumb + Top Header */}
+      <div className={`dqs-header-wrap ${isTargetedPrint ? "no-print" : ""}`}>
+        <nav className="fcx-crumbs no-print" aria-label="Breadcrumb">
+          <Link href="/check-data">Check Data</Link>
+          <span aria-hidden="true">/</span>
+          <span>{activeRun.project_name}</span>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">Quality Score</span>
+        </nav>
 
-        <div className="action-bar no-print">
-          <RefreshButton
-            run={activeRun}
-            onRefreshed={(data) => {
-              setErrorMessage("");
-              setFeedbackMsg(data.message || "Refreshed.");
-              loadRun(activeRun.id);
-            }}
-            onError={(msg) => setErrorMessage(msg)}
-          />
+        <div className="dqs-topbar">
+          <h1 className="fcx-title">Quality Score: {activeRun.project_name}</h1>
 
-          <Link href="/check-data?editDraft=1" className="neutral-btn">
-            Change settings
-          </Link>
+          <div className="action-bar no-print">
+            <RefreshButton
+              run={activeRun}
+              hideTimestamp
+              onRefreshed={(data) => {
+                setErrorMessage("");
+                setFeedbackMsg(data.message || "Refreshed.");
+                loadRun(activeRun.id);
+              }}
+              onError={(msg) => setErrorMessage(msg)}
+            />
 
-          <ExportMenu
-            items={[
-              {
-                label: "Print or save as PDF",
-                icon: "print",
-                onSelect: () => triggerPrint("full"),
-              },
-              {
-                label: "Download Excel",
-                icon: "excel",
-                href: `/api/dqa-runs/${activeRun.id}/excel`,
-              },
-            ]}
-          />
+            <Link href="/check-data?editDraft=1" className="neutral-btn dqs-action-btn">
+              Change settings
+            </Link>
+
+            <ExportMenu
+              items={[
+                {
+                  label: "Print or save as PDF",
+                  icon: "print",
+                  onSelect: () => triggerPrint("full"),
+                },
+                {
+                  label: "Download Excel",
+                  icon: "excel",
+                  href: `/api/dqa-runs/${activeRun.id}/excel`,
+                },
+              ]}
+            />
+          </div>
         </div>
       </div>
 
-      {/* Hero Score Card */}
+      {/* Hero Score Banner with 4 KPI Cards */}
       <section
-        className={`saas-card hero-card hero-gate-${effectiveGate} ${isTargetedPrint ? "no-print" : ""}`}
+        className={`dqs-hero dqs-hero-${effectiveGate} ${isTargetedPrint ? "no-print" : ""}`}
+        aria-label="Overall quality score summary"
       >
-        <div className="hero-olive-accent" aria-hidden="true" />
-        <div className="hero-grid">
-          <div className="hero-score-block">
-            <span className="hero-eyebrow">
-              Overall quality score ·{" "}
-              {activeRun.scoring_mode === "weighted" ? "Weighted" : "Equal"}{" "}
-              scoring
-            </span>
-            <div className="hero-score-line">
-              <span className="hero-score-number">
+        <div className="dqs-hero-grid">
+          <div className="dqs-hero-left">
+            <span className="dqs-hero-eyebrow">Overall Quality Score</span>
+            <div className="dqs-hero-score-row">
+              <strong className="dqs-hero-num tabular-nums">
                 {scoreNumber.toFixed(1)}%
-              </span>
+              </strong>
               <span
-                className={`gate-badge ${
-                  effectiveGate === "green"
-                    ? "gate-green"
-                    : effectiveGate === "yellow"
-                      ? "gate-yellow"
-                      : "gate-red"
-                }`}
+                className={`dqs-gate-pill dqs-gate-${effectiveGate}`}
               >
                 {effectiveGate === "green"
-                  ? "✓ Passed"
+                  ? "Passed"
                   : effectiveGate === "yellow"
                     ? "Needs review"
-                    : "Not ready: fix errors first"}
+                    : "Not ready"}
               </span>
+            </div>
+
+            <div className="dqs-gauge">
+              <div className="dqs-gauge-labels tabular-nums">
+                <span>
+                  {scoreNumber.toFixed(1)}% score · {greenThreshold.toFixed(1)}% pass mark
+                </span>
+              </div>
+              <div className="dqs-gauge-track" aria-hidden="true">
+                <span
+                  className={`dqs-gauge-fill dqs-fill-${effectiveGate}`}
+                  style={{ width: `${Math.max(0, Math.min(100, scoreNumber))}%` }}
+                />
+                <span
+                  className="dqs-gauge-target"
+                  style={{ left: `${greenThreshold}%` }}
+                />
+              </div>
+              <div className={`dqs-gauge-delta tabular-nums ${scoreDelta >= 0 ? "ok" : "warn"}`}>
+                {scoreDelta >= 0 ? "+" : ""}
+                {scoreDelta.toFixed(1)}%
+              </div>
             </div>
           </div>
 
-          <div className="hero-side">
-            {cleanupSummary && (
-              <button
-                type="button"
-                className="clean-mini no-print"
-                onClick={() => setActiveSubTab("cleanup")}
-              >
-                <span>Cleaning needed</span>
-                <strong className="tabular-nums">
-                  {Number(cleanupSummary.pct_rows || 0).toFixed(1)}% of rows
-                </strong>
-              </button>
-            )}
-            <span className="gate-badge gate-muted tabular-nums">
-              Pass mark: {greenThreshold}%
-            </span>
+          <div className="dqs-hero-kpis">
+            <div className="dqs-kpi-card">
+              <span className="dqs-kpi-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                  <rect x="4" y="4" width="16" height="16" rx="2.5" />
+                  <path d="M8 9h8M8 13h8M8 17h5" />
+                </svg>
+              </span>
+              <strong className="dqs-kpi-val tabular-nums">
+                {Number(activeRun.total_rows || 0).toLocaleString()}
+              </strong>
+              <span className="dqs-kpi-label">Total Rows Analyzed</span>
+              <span className="dqs-kpi-sub">100% processed</span>
+            </div>
+
+            <div className="dqs-kpi-card">
+              <span className="dqs-kpi-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                  <path d="M5 4v16M5 5h11l-2 4 2 4H5" />
+                </svg>
+              </span>
+              <strong className="dqs-kpi-val tabular-nums">
+                {openFlags.length.toLocaleString()}
+              </strong>
+              <span className="dqs-kpi-label">Issues Flagged</span>
+              <span className="dqs-kpi-sub tabular-nums">
+                Across {Number(activeRun.flagged_rows_count || 0).toLocaleString()} rows
+              </span>
+            </div>
+
+            <div className="dqs-kpi-card">
+              <span className="dqs-kpi-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                  <circle cx="8" cy="15" r="4" />
+                  <path d="M11 12l8-8M16 7l3 3" />
+                </svg>
+              </span>
+              <strong className="dqs-kpi-val">{keyColumnLabel}</strong>
+              <span className="dqs-kpi-label">Key Identifier Column</span>
+              <span className="dqs-kpi-sub">Primary ID</span>
+            </div>
+
+            <div className="dqs-kpi-card">
+              <span className="dqs-kpi-icon" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                  <rect x="3.5" y="4" width="17" height="16" rx="2.5" />
+                  <path d="M3.5 9.5h17M9.5 9.5V20" />
+                </svg>
+              </span>
+              <strong className="dqs-kpi-val">{tabOrTable}</strong>
+              <span className="dqs-kpi-label">{tabOrTableLabel}</span>
+              <span className="dqs-kpi-sub">
+                {isLiveSource ? "Connected live" : "Uploaded file"}
+              </span>
+            </div>
           </div>
         </div>
 
-        <div className="hero-stats-row">
-          <span className="stat-chip">
-            <strong>{activeRun.clean_rows}</strong> clean rows
+        <div className="dqs-hero-footer tabular-nums">
+          <span>Source: {sourceLabel}</span>
+          <span aria-hidden="true">·</span>
+          <span>Last validated: {lastValidatedText}</span>
+          <span aria-hidden="true">·</span>
+          <span>
+            {Number(activeRun.clean_rows || 0).toLocaleString()} of{" "}
+            {Number(activeRun.total_rows || 0).toLocaleString()} rows passed 100% clean
           </span>
-          <span className="stat-chip">
-            <strong>{activeRun.flagged_rows_count}</strong> flagged rows
-          </span>
-          <span className="stat-chip">
-            <strong>{openFlags.length}</strong> issues to fix
-          </span>
-          <span className="stat-chip">
-            ID column:{" "}
-            <strong>
-              {activeRun.column_mapping?.unique_key_column ||
-                activeRun.unique_key_field}
-            </strong>
-          </span>
-          {activeRun.column_mapping?.sheet_name && (
-            <span className="stat-chip">
-              Sheet: <strong>{activeRun.column_mapping.sheet_name}</strong>
-            </span>
-          )}
         </div>
       </section>
 
@@ -611,7 +746,7 @@ export default function DqaScoreDashboardPage() {
           className={`clean-audit-banner ${isTargetedPrint ? "no-print" : ""}`}
           role="status"
         >
-          <span>🎉 Every agent passed. No issues left to fix.</span>
+          <span>Every agent passed. No issues left to fix.</span>
         </div>
       )}
 
@@ -627,32 +762,28 @@ export default function DqaScoreDashboardPage() {
         </div>
       )}
 
-      {/* 3-Tab Sub-Navigation Bar */}
-      <nav className="subnav-bar no-print" aria-label="DQA score sub-views">
-        <div className="clearance-tabs" role="tablist">
+      {/* Clean Underline Tab Navigation */}
+      <nav className="dqs-tabs-bar no-print" aria-label="DQA score sub-views">
+        <div className="dqs-tabs" role="tablist">
           <button
             type="button"
             role="tab"
             aria-selected={activeSubTab === "overview"}
-            className={`clearance-tab ${
-              activeSubTab === "overview" ? "clearance-tab-active" : ""
-            }`}
+            className={`dqs-tab ${activeSubTab === "overview" ? "dqs-tab-active" : ""}`}
             onClick={() => setActiveSubTab("overview")}
           >
-            Summary
+            <span>Summary</span>
           </button>
 
           <button
             type="button"
             role="tab"
             aria-selected={activeSubTab === "flagged_agents"}
-            className={`clearance-tab ${
-              activeSubTab === "flagged_agents" ? "clearance-tab-active" : ""
-            }`}
+            className={`dqs-tab ${activeSubTab === "flagged_agents" ? "dqs-tab-active" : ""}`}
             onClick={() => setActiveSubTab("flagged_agents")}
           >
             <span>Needs fixing</span>
-            <span className="tab-count tabular-nums">
+            <span className="dqs-tab-count dqs-count-warn tabular-nums">
               {flaggedAgentGroups.length}
             </span>
           </button>
@@ -661,72 +792,68 @@ export default function DqaScoreDashboardPage() {
             type="button"
             role="tab"
             aria-selected={activeSubTab === "cleared_agents"}
-            className={`clearance-tab ${
-              activeSubTab === "cleared_agents" ? "clearance-tab-active" : ""
-            }`}
+            className={`dqs-tab ${activeSubTab === "cleared_agents" ? "dqs-tab-active" : ""}`}
             onClick={() => setActiveSubTab("cleared_agents")}
           >
-            <span>
-              {hasMappedAgents
-                ? "Passed agents"
-                : "Passed rows"}
-            </span>
-            <span className="tab-count tabular-nums">
+            <span>{hasMappedAgents ? "Passed agents" : "Passed rows"}</span>
+            <span className="dqs-tab-count dqs-count-pass tabular-nums">
               {hasMappedAgents ? clearedAgentsList.length : activeRun.clean_rows}
             </span>
           </button>
-        {hasFieldBehaviour && (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeSubTab === "field_behaviour"}
-            className={`clearance-tab ${
-              activeSubTab === "field_behaviour" ? "clearance-tab-active" : ""
-            }`}
-            onClick={() => setActiveSubTab("field_behaviour")}
-          >
-            <span>Field behaviour</span>
-            {behaviourWarnings > 0 && (
-              <span className="tab-count tab-count-warn tabular-nums">
-                {behaviourWarnings}
-              </span>
-            )}
-          </button>
-        )}
-        {hasAreas && (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeSubTab === "insights"}
-            className={`clearance-tab ${activeSubTab === "insights" ? "clearance-tab-active" : ""}`}
-            onClick={() => setActiveSubTab("insights")}
-          >
-            <span>Insights</span>
-          </button>
-        )}
-        {cleanupSummary && (
-          <button
-            type="button"
-            role="tab"
-            aria-selected={activeSubTab === "cleanup"}
-            className={`clearance-tab ${activeSubTab === "cleanup" ? "clearance-tab-active" : ""}`}
-            onClick={() => setActiveSubTab("cleanup")}
-          >
-            <span>Clean-up guide</span>
-            {cleanupCount > 0 && (
-              <span className="tab-count tab-count-warn tabular-nums">{cleanupCount}</span>
-            )}
-          </button>
-        )}
+
+          {hasFieldBehaviour && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSubTab === "field_behaviour"}
+              className={`dqs-tab ${activeSubTab === "field_behaviour" ? "dqs-tab-active" : ""}`}
+              onClick={() => setActiveSubTab("field_behaviour")}
+            >
+              <span>Field behaviour</span>
+              {behaviourWarnings > 0 && (
+                <span className="dqs-tab-count dqs-count-muted tabular-nums">
+                  {behaviourWarnings}
+                </span>
+              )}
+            </button>
+          )}
+
+          {hasAreas && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSubTab === "insights"}
+              className={`dqs-tab ${activeSubTab === "insights" ? "dqs-tab-active" : ""}`}
+              onClick={() => setActiveSubTab("insights")}
+            >
+              <span>Insights</span>
+            </button>
+          )}
+
+          {cleanupSummary && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={activeSubTab === "cleanup"}
+              className={`dqs-tab ${activeSubTab === "cleanup" ? "dqs-tab-active" : ""}`}
+              onClick={() => setActiveSubTab("cleanup")}
+            >
+              <span>Clean-up guide</span>
+              {cleanupCount > 0 && (
+                <span className="dqs-tab-count dqs-count-muted tabular-nums">
+                  {cleanupCount}
+                </span>
+              )}
+            </button>
+          )}
         </div>
 
         {hasMappedAgents && (
           <Link
             href={`/clearance?runId=${activeRun.id}`}
-            className="btn-primary-cta"
-            style={{ width: "auto", textDecoration: "none" }}
+            className="btn-primary-cta dqs-approve-btn"
           >
-            Approve payments →
+            Approve payments -&gt;
           </Link>
         )}
       </nav>
@@ -939,54 +1066,73 @@ export default function DqaScoreDashboardPage() {
           aria-label="Six-dimension DQA scores"
           className={isTargetedPrint ? "no-print" : ""}
         >
-          <dl className="dimensions-grid">
+          <dl className="dqs-dim-grid">
             {dimensions.map((dim) => {
               const applicable = dim.is_applicable;
               const val =
                 applicable && dim.score_pct !== null
                   ? Number(dim.score_pct)
                   : null;
-              const dotClass = !applicable
-                ? "dot-na"
+              const tier = !applicable
+                ? "na"
                 : val >= greenThreshold
-                  ? "dot-pass"
+                  ? "pass"
                   : val >= 80
-                    ? "dot-warn"
-                    : "dot-fail";
+                    ? "warn"
+                    : "fail";
+              const badgeLabel =
+                tier === "pass"
+                  ? "Passed"
+                  : tier === "warn"
+                    ? "Needs attention"
+                    : tier === "fail"
+                      ? "Critical"
+                      : "Not checked";
+              const titleText = DIMENSION_LABELS[dim.dimension_name]
+                ? dim.dimension_name.charAt(0).toUpperCase() +
+                  dim.dimension_name.slice(1)
+                : dim.dimension_name;
               return (
                 <div
                   key={dim.dimension_name}
-                  className={`dimension-card dimension-${dotClass} ${
-                    applicable ? "" : "dimension-card-na"
-                  }`}
+                  className={`dqs-dim-card dqs-dim-${tier}`}
                 >
-                  <div className="dimension-header">
-                    <dt className="dimension-title">
-                      {DIMENSION_LABELS[dim.dimension_name]
-                        ? dim.dimension_name.charAt(0).toUpperCase() +
-                          dim.dimension_name.slice(1)
-                        : dim.dimension_name}
+                  <div className="dqs-dim-head">
+                    <dt className="dqs-dim-title-wrap">
+                      <span className={`dqs-dim-icon dqs-icon-${tier}`}>
+                        <DimIcon tier={tier} />
+                      </span>
+                      <span className="dqs-dim-title">{titleText}</span>
                     </dt>
-                    <span
-                      className={`dim-status-dot ${dotClass}`}
-                      aria-hidden="true"
-                    />
+                    <span className={`dqs-dim-pill dqs-pill-${tier}`}>
+                      {tier === "pass" ? "✓ " : tier === "warn" ? "⚠ " : tier === "fail" ? "! " : ""}
+                      {badgeLabel}
+                    </span>
                   </div>
-                  <dd>
-                    <span className="dimension-score">
+                  <dd className="dqs-dim-body">
+                    <span className="dqs-dim-score tabular-nums">
                       {val !== null ? `${val.toFixed(1)}%` : "N/A"}
                     </span>
                     {val !== null && (
-                      <span className="dimension-bar" aria-hidden="true">
+                      <span className="dqs-dim-bar" aria-hidden="true">
                         <span style={{ width: `${Math.max(0, Math.min(100, val))}%` }} />
                       </span>
                     )}
-                    <span className="dimension-sample">
+                    <span className="dqs-dim-sample tabular-nums">
                       {applicable
-                        ? `${dim.passed_count} / ${dim.total_count} passed`
+                        ? `${Number(dim.passed_count || 0).toLocaleString()} / ${Number(dim.total_count || 0).toLocaleString()} passed`
                         : "Not checked for this data"}
                     </span>
-                    <span className="dimension-help">{DIMENSION_HELP[dim.dimension_name] || dim.formula_label}</span>
+                    <span className="dqs-dim-help">
+                      {DIMENSION_HELP[dim.dimension_name] || dim.formula_label}
+                    </span>
+                    <button
+                      type="button"
+                      className="dqs-dim-link no-print"
+                      onClick={() => setActiveSubTab("flagged_agents")}
+                    >
+                      View issues -&gt;
+                    </button>
                   </dd>
                 </div>
               );
