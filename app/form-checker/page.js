@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 const PLATFORM_LABELS = {
   kobotoolbox: "KoboToolbox (XLSForm)",
@@ -89,13 +90,6 @@ function Icon({ name, size = 18 }) {
           <path d="m6 9 6 6 6-6" />
         </svg>
       );
-    case "history":
-      return (
-        <svg {...common}>
-          <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-          <path d="M3 3v5h5M12 7v5l3 2" />
-        </svg>
-      );
     default:
       return null;
   }
@@ -106,16 +100,75 @@ function fileSize(file) {
   return kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb.toFixed(1)} KB`;
 }
 
-function checkSummary(fc) {
-  const findings = Array.isArray(fc.blockers) ? fc.blockers : [];
+function isCheckClosed(fc) {
+  return Boolean(fc?.checks_detail?.is_closed);
+}
+
+function formatCheckedAt(value) {
+  if (!value) return "";
+  const dt = new Date(value);
+  if (Number.isNaN(dt.getTime())) return "";
+  return dt.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function issueSummaryText(fc) {
+  const findings = Array.isArray(fc?.blockers) ? fc.blockers : [];
   const mustFix = findings.filter((f) => f.severity === "blocker").length;
-  const shouldFix = findings.length - mustFix;
-  if (fc.status === "certified") {
-    return shouldFix > 0
-      ? `${shouldFix} to review • Passed`
-      : "No issues • Passed";
+  const warnings = findings.length - mustFix;
+  if (mustFix === 0 && warnings === 0) return "No issues found";
+  const parts = [];
+  if (mustFix > 0) parts.push(`${mustFix} must fix`);
+  if (warnings > 0) parts.push(`${warnings} ${warnings === 1 ? "warning" : "warnings"}`);
+  return parts.join(", ");
+}
+
+function exportFixesCsv(fc) {
+  const findings = Array.isArray(fc?.blockers) ? fc.blockers : [];
+  const escape = (val) => `"${String(val ?? "").replace(/"/g, '""')}"`;
+  const lines = [
+    ["Severity", "Rule", "What to fix"].map(escape).join(","),
+    ...findings.map((item) =>
+      [
+        item.severity === "blocker" ? "Must fix" : "Warning",
+        item.rule || "",
+        item.message || "",
+      ]
+        .map(escape)
+        .join(",")
+    ),
+  ];
+  const blob = new Blob([lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const slug = String(fc?.form_name || "form-check")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-");
+  a.href = url;
+  a.download = `${slug}-fixes.csv`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function formatFixChecklistText(fc) {
+  const findings = Array.isArray(fc?.blockers) ? fc.blockers : [];
+  const blockers = findings.filter((f) => f.severity === "blocker");
+  const warnings = findings.filter((f) => f.severity !== "blocker");
+  const lines = [`DataCert Form Check: ${fc.form_name}`];
+  if (blockers.length > 0) {
+    lines.push("", `Must fix before launch (${blockers.length}):`);
+    blockers.forEach((b, i) => lines.push(`${i + 1}. [${b.rule}] ${b.message}`));
   }
-  return `${mustFix} to fix • Needs fixes`;
+  if (warnings.length > 0) {
+    lines.push("", `Recommended improvements (${warnings.length}):`);
+    warnings.forEach((w, i) => lines.push(`${i + 1}. [${w.rule}] ${w.message}`));
+  }
+  return lines.join("\n");
 }
 
 export default function FormCheckerPage() {
@@ -131,7 +184,16 @@ export default function FormCheckerPage() {
   const [showAdvanced, setShowAdvanced] = useState(false);
   const formInputRef = useRef(null);
   const rosterInputRef = useRef(null);
-  const resultRef = useRef(null);
+
+  const [isLoaded, setIsLoaded] = useState(false);
+  const [view, setView] = useState("hub"); // "hub" | "report" | "upload"
+  const [recheckSourceName, setRecheckSourceName] = useState("");
+
+  const [statusFilter, setStatusFilter] = useState("all"); // "all" | "blocked" | "certified" | "closed"
+  const [searchQuery, setSearchQuery] = useState("");
+  const [togglingId, setTogglingId] = useState(null);
+  const [copiedId, setCopiedId] = useState("");
+  const [statusNotice, setStatusNotice] = useState(null);
 
   const [errorMessage, setErrorMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -151,15 +213,27 @@ export default function FormCheckerPage() {
         const data = await res.json();
         if (cancelled) return;
         const list = data.recentChecks || [];
-        const wantedId = new URLSearchParams(window.location.search).get("id");
-        const wanted = wantedId ? list.find((c) => String(c.id) === wantedId) : null;
-        setActiveCheck(wanted || data.activeCheck || null);
         setRecentChecks(list);
+
+        const params = new URLSearchParams(window.location.search);
+        const wantedId = params.get("id");
+        const wantsNew = params.get("new") === "1";
+        const wanted = wantedId ? list.find((c) => String(c.id) === wantedId) : null;
+
         if (wanted) {
-          setTimeout(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+          setActiveCheck(wanted);
+          setView("report");
+        } else if (wantsNew || list.length === 0) {
+          setActiveCheck(data.activeCheck || null);
+          setView("upload");
+        } else {
+          setActiveCheck(data.activeCheck || null);
+          setView("hub");
         }
       } catch {
         // Ignore initial load error
+      } finally {
+        if (!cancelled) setIsLoaded(true);
       }
     }
     loadChecks();
@@ -168,14 +242,125 @@ export default function FormCheckerPage() {
     };
   }, []);
 
-  function openCheck(fc) {
+  const filteredChecks = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return recentChecks.filter((fc) => {
+      const closed = isCheckClosed(fc);
+      if (statusFilter === "blocked" && (closed || fc.status !== "blocked")) return false;
+      if (statusFilter === "certified" && (closed || fc.status !== "certified")) return false;
+      if (statusFilter === "closed" && !closed) return false;
+      if (!q) return true;
+      return (
+        String(fc.form_name || "").toLowerCase().includes(q) ||
+        String(PLATFORM_LABELS[fc.platform] || fc.platform || "")
+          .toLowerCase()
+          .includes(q)
+      );
+    });
+  }, [recentChecks, statusFilter, searchQuery]);
+
+  const counts = useMemo(() => {
+    let blocked = 0;
+    let certified = 0;
+    let closed = 0;
+    for (const fc of recentChecks) {
+      if (isCheckClosed(fc)) closed += 1;
+      else if (fc.status === "blocked") blocked += 1;
+      else certified += 1;
+    }
+    return { all: recentChecks.length, blocked, certified, closed };
+  }, [recentChecks]);
+
+  function openReport(fc) {
+    setErrorMessage("");
+    setStatusNotice(null);
     setActiveCheck(fc);
-    setTimeout(() => resultRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    setView("report");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function startNewFormCheck() {
+    setErrorMessage("");
+    setStatusNotice(null);
+    setRecheckSourceName("");
+    setFormName("");
+    setPlatform("kobotoolbox");
+    setAgentType("both");
+    setFormFile(null);
+    setRosterFile(null);
+    if (formInputRef.current) formInputRef.current.value = "";
+    if (rosterInputRef.current) rosterInputRef.current.value = "";
+    setView("upload");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function startRecheck(fc) {
+    setErrorMessage("");
+    setStatusNotice(null);
+    setRecheckSourceName(fc.form_name || "");
+    setFormName(fc.form_name || "");
+    setPlatform(fc.platform || "kobotoolbox");
+    setAgentType(fc.agent_type || "both");
+    setFormFile(null);
+    setRosterFile(null);
+    if (formInputRef.current) formInputRef.current.value = "";
+    if (rosterInputRef.current) rosterInputRef.current.value = "";
+    setView("upload");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  async function handleToggleClosed(fc) {
+    const nextClosed = !isCheckClosed(fc);
+    setTogglingId(fc.id);
+    setStatusNotice(null);
+    try {
+      const res = await fetch(`/api/form-checks/${encodeURIComponent(fc.id)}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ closed: nextClosed }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setStatusNotice({ ok: false, text: data.error || "Could not update form status." });
+        return;
+      }
+      const patchItem = (item) =>
+        item && item.id === fc.id
+          ? {
+              ...item,
+              checks_detail: {
+                ...(item.checks_detail || {}),
+                is_closed: Boolean(data.is_closed),
+                closed_at: data.closed_at || null,
+              },
+            }
+          : item;
+
+      setRecentChecks((prev) => prev.map(patchItem));
+      setActiveCheck((prev) => patchItem(prev));
+      setStatusNotice({
+        ok: true,
+        text: data.message || (nextClosed ? "Form closed." : "Form reopened."),
+      });
+      window.dispatchEvent(new Event("datacert-runs-updated"));
+    } catch {
+      setStatusNotice({ ok: false, text: "Could not reach DataCert to update form status." });
+    } finally {
+      setTogglingId(null);
+    }
+  }
+
+  function handleCopyFixList(fc) {
+    const text = formatFixChecklistText(fc);
+    navigator.clipboard?.writeText(text);
+    setCopiedId(fc.id);
+    setTimeout(() => setCopiedId(""), 2200);
   }
 
   async function handleSubmit(event) {
     event.preventDefault();
     setErrorMessage("");
+    setStatusNotice(null);
 
     if (!formName.trim()) {
       setErrorMessage("Enter a form name before checking your form.");
@@ -211,7 +396,9 @@ export default function FormCheckerPage() {
         return;
       }
       setRecentChecks(data.recentChecks || []);
-      openCheck(data.activeCheck);
+      setRecheckSourceName("");
+      window.dispatchEvent(new Event("datacert-runs-updated"));
+      openReport(data.activeCheck);
     } catch {
       setErrorMessage("We couldn't reach DataCert. Check your internet connection and try again.");
     } finally {
@@ -247,11 +434,11 @@ export default function FormCheckerPage() {
     };
   }
 
-  const findings = Array.isArray(activeCheck?.blockers)
-    ? activeCheck.blockers
-    : [];
+  const findings = Array.isArray(activeCheck?.blockers) ? activeCheck.blockers : [];
   const blockers = findings.filter((f) => f.severity === "blocker");
   const warnings = findings.filter((f) => f.severity !== "blocker");
+  const activeClosed = isCheckClosed(activeCheck);
+  const activeOptions = activeCheck?.checks_detail?.options || {};
 
   return (
     <main id="main-content" className="workspace-stack fcx" tabIndex={-1}>
@@ -259,217 +446,422 @@ export default function FormCheckerPage() {
         <nav className="fcx-crumbs" aria-label="Breadcrumb">
           <span>Forms</span>
           <span aria-hidden="true">/</span>
-          <span aria-current="page">Check a Form</span>
+          {view === "hub" || recentChecks.length === 0 ? (
+            <span aria-current="page">Check a Form</span>
+          ) : (
+            <>
+              <button
+                type="button"
+                className="fcx-crumb-btn"
+                onClick={() => {
+                  setErrorMessage("");
+                  setStatusNotice(null);
+                  setView("hub");
+                }}
+              >
+                Check a Form
+              </button>
+              <span aria-hidden="true">/</span>
+              <span aria-current="page">
+                {view === "report" && activeCheck
+                  ? activeCheck.form_name
+                  : recheckSourceName
+                    ? `Re-check ${recheckSourceName}`
+                    : "New form check"}
+              </span>
+            </>
+          )}
         </nav>
-        <h1 className="fcx-title">Check a Form</h1>
-        <p className="fcx-tagline">
-          Upload your draft form before fieldwork. We'll catch logic errors,
-          constraint issues, and agent ID mismatches.
-        </p>
+
+        <div className="cd-header-row">
+          <div>
+            <h1 className="fcx-title">
+              {view === "report" && activeCheck
+                ? activeCheck.form_name
+                : view === "upload" && recheckSourceName
+                  ? `Re-check: ${recheckSourceName}`
+                  : "Check a Form"}
+            </h1>
+            <p className="fcx-tagline">
+              {view === "hub"
+                ? "Review audited draft forms, upload fixed versions, or close completed checks."
+                : view === "report" && activeCheck
+                  ? `${PLATFORM_LABELS[activeCheck.platform] || activeCheck.platform} · ${AGENT_TYPE_LABELS[activeCheck.agent_type] || activeCheck.agent_type}${activeCheck.created_at ? ` · Checked ${formatCheckedAt(activeCheck.created_at)}` : ""}`
+                  : "Upload your draft form before fieldwork. We'll catch logic errors, constraint issues, and agent ID mismatches."}
+            </p>
+          </div>
+
+          <div className="cd-header-actions">
+            {view === "hub" && (
+              <button
+                type="button"
+                className="cd-add-btn"
+                onClick={startNewFormCheck}
+              >
+                + Check new form
+              </button>
+            )}
+            {view !== "hub" && recentChecks.length > 0 && (
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={() => {
+                  setErrorMessage("");
+                  setStatusNotice(null);
+                  setView("hub");
+                }}
+              >
+                &lt;- Back to all forms
+              </button>
+            )}
+          </div>
+        </div>
       </div>
 
-      <section className="fcx-card no-print" aria-labelledby="fcx-setup-heading">
-        <div className="fcx-card-head">
-          <h2 id="fcx-setup-heading">Form Details &amp; Setup</h2>
+      {statusNotice && (
+        <div
+          className={`${statusNotice.ok ? "success-banner" : "inline-error-alert"} no-print`}
+          role={statusNotice.ok ? "status" : "alert"}
+        >
+          <span>{statusNotice.text}</span>
         </div>
+      )}
 
-        <form onSubmit={handleSubmit} className="fcx-form" noValidate>
-          <div className="fcx-fields-3">
-            <div className="fcx-field">
-              <label htmlFor="form-platform-select">Which form tool?</label>
-              <div className="fcx-control">
-                <span className="fcx-control-icon"><Icon name="tool" size={16} /></span>
-                <select
-                  id="form-platform-select"
-                  value={platform}
-                  onChange={(e) => setPlatform(e.target.value)}
+      {!isLoaded ? (
+        <div className="ld-loading-card" aria-busy="true">
+          Loading your form checks...
+        </div>
+      ) : view === "hub" ? (
+        /* VIEW 1: FORMS HUB */
+        <section className="ld-section" aria-label="Checked forms workspace">
+          <div className="fcx-hub-toolbar">
+            <div className="slicer-pills" role="group" aria-label="Filter form checks by status">
+              {[
+                ["all", `All (${counts.all})`],
+                ["blocked", `Needs fixes (${counts.blocked})`],
+                ["certified", `Ready (${counts.certified})`],
+                ["closed", `Closed (${counts.closed})`],
+              ].map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  className={`slicer-pill ${statusFilter === val ? "slicer-pill-active" : ""}`}
+                  onClick={() => setStatusFilter(val)}
                 >
-                  <option value="kobotoolbox">KoboToolbox (XLSForm)</option>
-                  <option value="google_forms">Google Forms</option>
-                  <option value="zoho_forms">Zoho Forms</option>
-                </select>
-                <span className="fcx-control-caret"><Icon name="chevron" size={15} /></span>
-              </div>
+                  {label}
+                </button>
+              ))}
             </div>
 
-            <div className="fcx-field">
-              <label htmlFor="agent-type-select">Who will fill in the form?</label>
-              <div className="fcx-control">
-                <span className="fcx-control-icon"><Icon name="people" size={16} /></span>
-                <select
-                  id="agent-type-select"
-                  value={agentType}
-                  onChange={(e) => setAgentType(e.target.value)}
-                >
-                  <option value="both">Agents and external enumerators</option>
-                  <option value="internal_farmex">Our agents only</option>
-                  <option value="external_excel">External enumerators only</option>
-                </select>
-                <span className="fcx-control-caret"><Icon name="chevron" size={15} /></span>
-              </div>
-            </div>
-
-            <div className="fcx-field">
-              <label htmlFor="form-name-input">Form name</label>
-              <div className="fcx-control fcx-control-plain">
-                <input
-                  type="text"
-                  id="form-name-input"
-                  required
-                  placeholder="e.g. Kano Maize Registration v2"
-                  value={formName}
-                  onChange={(e) => {
-                    setFormName(e.target.value);
-                    if (errorMessage) setErrorMessage("");
-                  }}
-                />
-              </div>
-            </div>
+            <input
+              type="search"
+              aria-label="Search checked forms"
+              className="saas-input fcx-hub-search"
+              placeholder="Search form name or tool"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
           </div>
 
-          <div className="fcx-divider"><span>Upload Files</span></div>
-
-          <div className="fcx-upload-row">
-            <div className="fcx-field">
-              <div className="fcx-label-row">
-                <span className="fcx-label">Your draft form</span>
+          <div className="ld-card">
+            {filteredChecks.length === 0 ? (
+              <div className="empty-state-box" style={{ padding: "36px 20px" }}>
+                <p className="page-tagline">
+                  No forms match this filter. Try another status tab or check a new form.
+                </p>
               </div>
-              <div
-                className={`fcx-drop fcx-drop-main ${dragTarget === "form" ? "is-dragging" : ""} ${formFile ? "has-file" : ""}`}
-                role="button"
-                tabIndex={0}
-                aria-label="Upload your draft form"
-                {...openPicker(formInputRef)}
-                {...dropHandlers("form", setFormFile)}
-              >
-                <input
-                  ref={formInputRef}
-                  type="file"
-                  id="draft-form-file"
-                  className="sr-only"
-                  accept=".xlsx,.csv,.json"
-                  onChange={(e) => {
-                    setFormFile(e.target.files?.[0] || null);
-                    if (errorMessage) setErrorMessage("");
-                  }}
-                />
-                <span className="fcx-drop-glyph"><Icon name={formFile ? "check" : "xls-upload"} size={40} /></span>
-                <span className="fcx-drop-title">
-                  {formFile ? (
-                    formFile.name
-                  ) : (
-                    <>Drop draft XLSForm or JSON, or <span className="fcx-browse">browse</span></>
-                  )}
-                </span>
-                <span className="fcx-drop-meta">
-                  {formFile
-                    ? `${fileSize(formFile)} • Click to replace`
-                    : "Supported: XLSForm (Excel, CSV), JSON • Max 10 MB"}
-                </span>
-                <span className="fcx-chips">
-                  <span className="fcx-chip"><Icon name="check" size={12} /> Checks syntax</span>
-                  <span className="fcx-chip"><Icon name="check" size={12} /> Logic loops</span>
-                  <span className="fcx-chip"><Icon name="check" size={12} /> Skip conditions</span>
-                </span>
-              </div>
-            </div>
-
-            <div className="fcx-field">
-              <div className="fcx-label-row">
-                <span className="fcx-label">Agent list (optional)</span>
-              </div>
-              <div
-                className={`fcx-drop fcx-drop-alt ${dragTarget === "roster" ? "is-dragging" : ""} ${rosterFile ? "has-file" : ""}`}
-                role="button"
-                tabIndex={0}
-                aria-label="Upload agent list (optional)"
-                {...openPicker(rosterInputRef)}
-                {...dropHandlers("roster", setRosterFile)}
-              >
-                <input
-                  ref={rosterInputRef}
-                  type="file"
-                  id="optional-roster-file"
-                  className="sr-only"
-                  accept=".csv,.xlsx"
-                  onChange={(e) => setRosterFile(e.target.files?.[0] || null)}
-                />
-                <span className="fcx-drop-glyph"><Icon name={rosterFile ? "check" : "roster-file"} size={40} /></span>
-                <span className="fcx-drop-title">
-                  {rosterFile ? (
-                    rosterFile.name
-                  ) : (
-                    <>Drop agent roster for typo check, or <span className="fcx-browse">browse</span></>
-                  )}
-                </span>
-                <span className="fcx-drop-meta">
-                  {rosterFile
-                    ? `${fileSize(rosterFile)} • Click to replace`
-                    : "Verify form uses matching agent IDs (.csv, .xlsx)"}
-                </span>
-                <span className="fcx-chips">
-                  <span className="fcx-chip fcx-chip-grey"><Icon name="check" size={12} /> Agent ID validation</span>
-                  <span className="fcx-chip fcx-chip-grey"><Icon name="check" size={12} /> Typo scan</span>
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="fcx-advanced">
-            <button
-              type="button"
-              className="fcx-advanced-trigger"
-              aria-expanded={showAdvanced}
-              onClick={() => setShowAdvanced((v) => !v)}
-            >
-              <span className={`fcx-advanced-caret ${showAdvanced ? "is-open" : ""}`}>
-                <Icon name="chevron" size={15} />
-              </span>
-              <span className="fcx-advanced-title">Advanced options (optional)</span>
-            </button>
-            {showAdvanced && (
-              <div className="fcx-advanced-inline">
-                <label className="fcx-check-inline">
-                  <input type="checkbox" checked={checkSkipLogic} onChange={(e) => setCheckSkipLogic(e.target.checked)} />
-                  <span>Check skip logic constraints</span>
-                </label>
-                <label className="fcx-check-inline">
-                  <input type="checkbox" checked={checkCascades} onChange={(e) => setCheckCascades(e.target.checked)} />
-                  <span>Verify cascade choices</span>
-                </label>
-                <label className="fcx-check-inline">
-                  <input type="checkbox" checked={checkRequired} onChange={(e) => setCheckRequired(e.target.checked)} />
-                  <span>Check required fields</span>
-                </label>
+            ) : (
+              <div className="ld-table-wrap">
+                <table className="ld-table">
+                  <thead>
+                    <tr>
+                      <th scope="col">Form</th>
+                      <th scope="col">Tool</th>
+                      <th scope="col">Findings</th>
+                      <th scope="col">Checked</th>
+                      <th scope="col">Status</th>
+                      <th scope="col" className="ld-actions-head">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredChecks.map((fc) => {
+                      const closed = isCheckClosed(fc);
+                      const isReady = fc.status === "certified";
+                      return (
+                        <tr key={fc.id}>
+                          <td>
+                            <div className="ld-dataset-name">{fc.form_name}</div>
+                            <div className="ld-dataset-sub">
+                              {AGENT_TYPE_LABELS[fc.agent_type] || fc.agent_type}
+                            </div>
+                          </td>
+                          <td className="ld-synced-cell">
+                            {PLATFORM_LABELS[fc.platform] || fc.platform}
+                          </td>
+                          <td className="ld-synced-cell">
+                            {issueSummaryText(fc)}
+                          </td>
+                          <td className="ld-synced-cell tabular-nums">
+                            {formatCheckedAt(fc.created_at) || "Just now"}
+                          </td>
+                          <td>
+                            {closed ? (
+                              <span className="status-closed-pill">Closed</span>
+                            ) : isReady ? (
+                              <span className="ld-badge ld-badge-green">Ready for field</span>
+                            ) : (
+                              <span className="ld-badge ld-badge-red">Needs fixes</span>
+                            )}
+                          </td>
+                          <td className="ld-actions-cell">
+                            <div className="ld-actions">
+                              <button
+                                type="button"
+                                className="ld-open-btn"
+                                onClick={() => openReport(fc)}
+                              >
+                                View report -&gt;
+                              </button>
+                              <button
+                                type="button"
+                                className="ld-action-link"
+                                onClick={() => startRecheck(fc)}
+                              >
+                                Re-check
+                              </button>
+                              <button
+                                type="button"
+                                className={closed ? "ld-action-link" : "ld-close-btn"}
+                                disabled={togglingId === fc.id}
+                                onClick={() => handleToggleClosed(fc)}
+                              >
+                                {togglingId === fc.id
+                                  ? "Saving..."
+                                  : closed
+                                    ? "Reopen"
+                                    : "Close"}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
               </div>
             )}
           </div>
-
-          {errorMessage && (
-            <div className="inline-error-alert" role="alert">
-              <div>{errorMessage}</div>
-            </div>
-          )}
-
-          <div className="fcx-submit-row">
-            <button type="submit" className="fcx-submit" disabled={isSubmitting}>
-              {isSubmitting ? "Checking your form..." : "Check my form ->"}
-            </button>
-            <a href="/sample-xlsform.xlsx" download className="fcx-template-link">
-              <Icon name="download" size={14} /> Download sample XLSForm (.xlsx)
-            </a>
+        </section>
+      ) : view === "upload" ? (
+        /* VIEW 3: CHECK / RE-CHECK FORM CARD */
+        <section className="fcx-card no-print" aria-labelledby="fcx-setup-heading">
+          <div className="fcx-card-head fcx-card-head-between">
+            <h2 id="fcx-setup-heading">Form Details &amp; Setup</h2>
+            {recheckSourceName && (
+              <span className="detected-pill">
+                Re-checking: drop updated file to replace pending status
+              </span>
+            )}
           </div>
-        </form>
-      </section>
 
-      <div ref={resultRef} className="fcx-result-anchor" />
-      {activeCheck && (
+          <form onSubmit={handleSubmit} className="fcx-form" noValidate>
+            <div className="fcx-fields-3">
+              <div className="fcx-field">
+                <label htmlFor="form-platform-select">Which form tool?</label>
+                <div className="fcx-control">
+                  <span className="fcx-control-icon"><Icon name="tool" size={16} /></span>
+                  <select
+                    id="form-platform-select"
+                    value={platform}
+                    onChange={(e) => setPlatform(e.target.value)}
+                  >
+                    <option value="kobotoolbox">KoboToolbox (XLSForm)</option>
+                    <option value="google_forms">Google Forms</option>
+                    <option value="zoho_forms">Zoho Forms</option>
+                  </select>
+                  <span className="fcx-control-caret"><Icon name="chevron" size={15} /></span>
+                </div>
+              </div>
+
+              <div className="fcx-field">
+                <label htmlFor="agent-type-select">Who will fill in the form?</label>
+                <div className="fcx-control">
+                  <span className="fcx-control-icon"><Icon name="people" size={16} /></span>
+                  <select
+                    id="agent-type-select"
+                    value={agentType}
+                    onChange={(e) => setAgentType(e.target.value)}
+                  >
+                    <option value="both">Agents and external enumerators</option>
+                    <option value="internal_farmex">Our agents only</option>
+                    <option value="external_excel">External enumerators only</option>
+                  </select>
+                  <span className="fcx-control-caret"><Icon name="chevron" size={15} /></span>
+                </div>
+              </div>
+
+              <div className="fcx-field">
+                <label htmlFor="form-name-input">Form name</label>
+                <div className="fcx-control fcx-control-plain">
+                  <input
+                    type="text"
+                    id="form-name-input"
+                    required
+                    placeholder="e.g. Kano Maize Registration v2"
+                    value={formName}
+                    onChange={(e) => {
+                      setFormName(e.target.value);
+                      if (errorMessage) setErrorMessage("");
+                    }}
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="fcx-divider"><span>Upload Files</span></div>
+
+            <div className="fcx-upload-row">
+              <div className="fcx-field">
+                <div className="fcx-label-row">
+                  <span className="fcx-label">Your draft form</span>
+                </div>
+                <div
+                  className={`fcx-drop fcx-drop-main ${dragTarget === "form" ? "is-dragging" : ""} ${formFile ? "has-file" : ""}`}
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Upload your draft form"
+                  {...openPicker(formInputRef)}
+                  {...dropHandlers("form", setFormFile)}
+                >
+                  <input
+                    ref={formInputRef}
+                    type="file"
+                    id="draft-form-file"
+                    className="sr-only"
+                    accept=".xlsx,.csv,.json"
+                    onChange={(e) => {
+                      setFormFile(e.target.files?.[0] || null);
+                      if (errorMessage) setErrorMessage("");
+                    }}
+                  />
+                  <span className="fcx-drop-glyph"><Icon name={formFile ? "check" : "xls-upload"} size={40} /></span>
+                  <span className="fcx-drop-title">
+                    {formFile ? (
+                      formFile.name
+                    ) : (
+                      <>Drop draft XLSForm or JSON, or <span className="fcx-browse">browse</span></>
+                    )}
+                  </span>
+                  <span className="fcx-drop-meta">
+                    {formFile
+                      ? `${fileSize(formFile)} · Click to replace`
+                      : "Supported: XLSForm (Excel, CSV), JSON · Max 10 MB"}
+                  </span>
+                  <span className="fcx-chips">
+                    <span className="fcx-chip"><Icon name="check" size={12} /> Checks syntax</span>
+                    <span className="fcx-chip"><Icon name="check" size={12} /> Logic loops</span>
+                    <span className="fcx-chip"><Icon name="check" size={12} /> Skip conditions</span>
+                  </span>
+                </div>
+              </div>
+
+              <div className="fcx-field">
+                <div className="fcx-label-row">
+                  <span className="fcx-label">Agent list (optional)</span>
+                </div>
+                <div
+                  className={`fcx-drop fcx-drop-alt ${dragTarget === "roster" ? "is-dragging" : ""} ${rosterFile ? "has-file" : ""}`}
+                  role="button"
+                  tabIndex={0}
+                  aria-label="Upload agent list (optional)"
+                  {...openPicker(rosterInputRef)}
+                  {...dropHandlers("roster", setRosterFile)}
+                >
+                  <input
+                    ref={rosterInputRef}
+                    type="file"
+                    id="optional-roster-file"
+                    className="sr-only"
+                    accept=".csv,.xlsx"
+                    onChange={(e) => setRosterFile(e.target.files?.[0] || null)}
+                  />
+                  <span className="fcx-drop-glyph"><Icon name={rosterFile ? "check" : "roster-file"} size={40} /></span>
+                  <span className="fcx-drop-title">
+                    {rosterFile ? (
+                      rosterFile.name
+                    ) : (
+                      <>Drop agent roster for typo check, or <span className="fcx-browse">browse</span></>
+                    )}
+                  </span>
+                  <span className="fcx-drop-meta">
+                    {rosterFile
+                      ? `${fileSize(rosterFile)} · Click to replace`
+                      : "Verify form uses matching agent IDs (.csv, .xlsx)"}
+                  </span>
+                  <span className="fcx-chips">
+                    <span className="fcx-chip fcx-chip-grey"><Icon name="check" size={12} /> Agent ID validation</span>
+                    <span className="fcx-chip fcx-chip-grey"><Icon name="check" size={12} /> Typo scan</span>
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            <div className="fcx-advanced">
+              <button
+                type="button"
+                className="fcx-advanced-trigger"
+                aria-expanded={showAdvanced}
+                onClick={() => setShowAdvanced((v) => !v)}
+              >
+                <span className={`fcx-advanced-caret ${showAdvanced ? "is-open" : ""}`}>
+                  <Icon name="chevron" size={15} />
+                </span>
+                <span className="fcx-advanced-title">Advanced options (optional)</span>
+              </button>
+              {showAdvanced && (
+                <div className="fcx-advanced-inline">
+                  <label className="fcx-check-inline">
+                    <input type="checkbox" checked={checkSkipLogic} onChange={(e) => setCheckSkipLogic(e.target.checked)} />
+                    <span>Check skip logic constraints</span>
+                  </label>
+                  <label className="fcx-check-inline">
+                    <input type="checkbox" checked={checkCascades} onChange={(e) => setCheckCascades(e.target.checked)} />
+                    <span>Verify cascade choices</span>
+                  </label>
+                  <label className="fcx-check-inline">
+                    <input type="checkbox" checked={checkRequired} onChange={(e) => setCheckRequired(e.target.checked)} />
+                    <span>Check required fields</span>
+                  </label>
+                </div>
+              )}
+            </div>
+
+            {errorMessage && (
+              <div className="inline-error-alert" role="alert">
+                <div>{errorMessage}</div>
+              </div>
+            )}
+
+            <div className="fcx-submit-row">
+              <button type="submit" className="fcx-submit" disabled={isSubmitting}>
+                {isSubmitting ? "Checking your form..." : "Check my form ->"}
+              </button>
+              <a href="/sample-xlsform.xlsx" download className="fcx-template-link">
+                <Icon name="download" size={14} /> Download sample XLSForm (.xlsx)
+              </a>
+            </div>
+          </form>
+        </section>
+      ) : activeCheck ? (
+        /* VIEW 2: FOCUSED AUDIT REPORT */
         <section
-          className={
-            activeCheck.status === "certified"
-              ? "certificate-card"
-              : "blocked-card"
-          }
+          className={`fcx-report-wrap ${
+            activeClosed
+              ? "fcx-report-closed"
+              : activeCheck.status === "certified"
+                ? "certificate-card"
+                : "blocked-card"
+          }`}
           aria-label="Form check result"
         >
           <div className="print-only-header">
@@ -479,38 +871,118 @@ export default function FormCheckerPage() {
             </span>
           </div>
 
-          <div className="cert-header">
-            <div>
-              <h2 className="section-heading">{activeCheck.form_name}</h2>
-              <p className="page-tagline">
-                {PLATFORM_LABELS[activeCheck.platform] || activeCheck.platform}{" "}
-                ·{" "}
-                {AGENT_TYPE_LABELS[activeCheck.agent_type] || activeCheck.agent_type}
+          <div className="fcx-verdict-banner">
+            <div className="fcx-verdict-main">
+              <div className="fcx-verdict-badges">
+                <span
+                  className={`gate-badge ${
+                    activeCheck.status === "certified" ? "gate-green" : "gate-red"
+                  }`}
+                >
+                  {activeCheck.status === "certified"
+                    ? "✓ Ready for the field"
+                    : "Fix these before launch"}
+                </span>
+                {activeClosed && (
+                  <span className="status-closed-pill">Closed</span>
+                )}
+              </div>
+              <p className="fcx-verdict-summary">
+                {activeClosed
+                  ? "This form check is marked closed and no longer shows as pending. You can reopen it or upload a new version anytime."
+                  : activeCheck.status === "certified"
+                    ? "Your draft form passed all mandatory field readiness checks. Once you begin collecting data, score the incoming submissions in Check data."
+                    : `Found ${blockers.length} blocker${blockers.length === 1 ? "" : "s"}${warnings.length > 0 ? ` and ${warnings.length} warning${warnings.length === 1 ? "" : "s"}` : ""}. Share the fix list with your form builder, upload the updated file, or close this draft if you're done.`}
               </p>
             </div>
 
-            <div className="action-bar">
-              <span
-                className={`gate-badge ${
-                  activeCheck.status === "certified"
-                    ? "gate-green"
-                    : "gate-red"
-                }`}
-              >
-                {activeCheck.status === "certified"
-                  ? "✓ Ready for the field"
-                  : "Fix these before launch"}
-              </span>
-
-              {activeCheck.status === "certified" && (
-                <button
-                  type="button"
-                  className="secondary-btn no-print"
-                  onClick={() => window.print()}
-                >
-                  Print certificate
-                </button>
+            <div className="fcx-report-actions no-print">
+              {activeCheck.status === "certified" ? (
+                <>
+                  <Link href="/check-data?new=1" className="fcx-submit fcx-cta-link">
+                    Check collected data -&gt;
+                  </Link>
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() => window.print()}
+                  >
+                    Print certificate
+                  </button>
+                  <button
+                    type="button"
+                    className="neutral-btn"
+                    onClick={() => startRecheck(activeCheck)}
+                  >
+                    Re-check
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="fcx-submit"
+                    onClick={() => startRecheck(activeCheck)}
+                  >
+                    Upload fixed version -&gt;
+                  </button>
+                  {findings.length > 0 && (
+                    <>
+                      <button
+                        type="button"
+                        className="secondary-btn"
+                        onClick={() => handleCopyFixList(activeCheck)}
+                      >
+                        {copiedId === activeCheck.id ? "Copied!" : "Copy fix list"}
+                      </button>
+                      <button
+                        type="button"
+                        className="neutral-btn"
+                        onClick={() => exportFixesCsv(activeCheck)}
+                      >
+                        Export fixes (.csv)
+                      </button>
+                    </>
+                  )}
+                </>
               )}
+              <button
+                type="button"
+                className="neutral-btn"
+                disabled={togglingId === activeCheck.id}
+                onClick={() => handleToggleClosed(activeCheck)}
+              >
+                {togglingId === activeCheck.id
+                  ? "Saving..."
+                  : activeClosed
+                    ? "Reopen form"
+                    : "Close form"}
+              </button>
+            </div>
+          </div>
+
+          <div className="fcx-report-metrics">
+            <div className="fcx-metric-tile">
+              <span className="fcx-metric-label">Questions checked</span>
+              <strong className="fcx-metric-val tabular-nums">
+                {activeCheck.checks_detail?.total_questions ?? 0}
+              </strong>
+            </div>
+            <div className="fcx-metric-tile">
+              <span className="fcx-metric-label">Must fix (blockers)</span>
+              <strong className={`fcx-metric-val tabular-nums ${blockers.length > 0 ? "warn" : "ok"}`}>
+                {blockers.length}
+              </strong>
+            </div>
+            <div className="fcx-metric-tile">
+              <span className="fcx-metric-label">Warnings</span>
+              <strong className="fcx-metric-val tabular-nums">{warnings.length}</strong>
+            </div>
+            <div className="fcx-metric-tile">
+              <span className="fcx-metric-label">Agent roster</span>
+              <strong className="fcx-metric-val">
+                {activeCheck.checks_detail?.roster_checked ? "Checked" : "Not uploaded"}
+              </strong>
             </div>
           </div>
 
@@ -540,8 +1012,7 @@ export default function FormCheckerPage() {
                   2. Each response can be traced
                 </p>
                 <p className="checklist-row-desc">
-                  The form records a response ID, start and end time, and GPS
-                  location.
+                  The form records a response ID, start and end time, and GPS location.
                 </p>
               </div>
               <span
@@ -559,8 +1030,7 @@ export default function FormCheckerPage() {
                   3. Answers are checked as they're entered
                 </p>
                 <p className="checklist-row-desc">
-                  Sensible limits on age, farm size and yield, and phone numbers
-                  must be 11 digits.
+                  Sensible limits on age, farm size and yield, and valid phone format constraints.
                 </p>
               </div>
               <span
@@ -573,11 +1043,24 @@ export default function FormCheckerPage() {
             </li>
           </ul>
 
+          <div className="fcx-optional-status">
+            <span className="fcx-optional-label">Optional checks:</span>
+            <span className={`fcx-opt-pill ${activeOptions.skipLogic ? (findings.some((f) => f.rule === "SKIP_LOGIC") ? "bad" : "ok") : "muted"}`}>
+              Skip logic: {activeOptions.skipLogic ? (findings.some((f) => f.rule === "SKIP_LOGIC") ? "Issue found" : "Passed") : "Not run"}
+            </span>
+            <span className={`fcx-opt-pill ${activeOptions.cascades ? (findings.some((f) => f.rule === "CHOICE_LISTS") ? "bad" : "ok") : "muted"}`}>
+              Cascade choices: {activeOptions.cascades ? (findings.some((f) => f.rule === "CHOICE_LISTS") ? "Issue found" : "Passed") : "Not run"}
+            </span>
+            <span className={`fcx-opt-pill ${activeOptions.required ? (findings.some((f) => f.rule === "REQUIRED_FIELDS") ? "warn" : "ok") : "muted"}`}>
+              Required key fields: {activeOptions.required ? (findings.some((f) => f.rule === "REQUIRED_FIELDS") ? "Warning" : "Passed") : "Not run"}
+            </span>
+          </div>
+
           {blockers.length > 0 && (
-            <div style={{ marginTop: "16px" }}>
-              <h3 className="card-subheading">
+            <div style={{ marginTop: "18px" }}>
+              <h2 className="card-subheading">
                 Must fix before launch ({blockers.length})
-              </h3>
+              </h2>
               <ul className="checklist-rows" style={{ marginTop: "8px" }}>
                 {blockers.map((b, idx) => (
                   <li key={idx} className="inline-error-alert">
@@ -589,10 +1072,10 @@ export default function FormCheckerPage() {
           )}
 
           {warnings.length > 0 && (
-            <div style={{ marginTop: "16px" }}>
-              <h3 className="card-subheading">
-                Warnings ({warnings.length})
-              </h3>
+            <div style={{ marginTop: "18px" }}>
+              <h2 className="card-subheading">
+                Recommended improvements ({warnings.length})
+              </h2>
               <ul className="checklist-rows" style={{ marginTop: "8px" }}>
                 {warnings.map((w, idx) => (
                   <li key={idx} className="checklist-row-item">
@@ -605,38 +1088,7 @@ export default function FormCheckerPage() {
             </div>
           )}
         </section>
-      )}
-
-      {recentChecks.length > 0 && (
-        <section className="fcx-card no-print" aria-labelledby="fcx-recent-heading">
-          <div className="fcx-card-head fcx-card-head-row">
-            <span className="fcx-head-icon"><Icon name="history" /></span>
-            <h2 id="fcx-recent-heading">Recently Checked Forms</h2>
-          </div>
-          <ul className="fcx-recent">
-            {recentChecks.slice(0, 6).map((fc) => (
-              <li key={fc.id}>
-                <button
-                  type="button"
-                  className={`fcx-recent-row ${activeCheck?.id === fc.id ? "is-open" : ""}`}
-                  onClick={() => openCheck(fc)}
-                >
-                  <span className={`fcx-recent-icon ${fc.status === "certified" ? "ok" : "bad"}`}>
-                    <Icon name="doc" size={16} />
-                  </span>
-                  <span className="fcx-recent-text">
-                    <span className="fcx-recent-name">{fc.form_name}</span>
-                    <span className={`fcx-recent-meta ${fc.status === "certified" ? "ok" : "bad"}`}>
-                      {checkSummary(fc)}
-                    </span>
-                  </span>
-                  <span className="fcx-recent-arrow" aria-hidden="true">›</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      ) : null}
     </main>
   );
 }

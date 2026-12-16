@@ -45,12 +45,15 @@ async function loadCounts(userId) {
     safe(
       sql`
         SELECT COUNT(*)::int AS n FROM (
-          SELECT DISTINCT ON (lower(form_name)) status
+          SELECT DISTINCT ON (lower(form_name))
+            status,
+            COALESCE((checks_detail->>'is_closed')::boolean, false) AS is_closed
           FROM form_checks
           WHERE user_id = ${userId}::uuid
           ORDER BY lower(form_name), created_at DESC
         ) latest
         WHERE status = 'blocked'
+          AND is_closed = false
       `,
       [{ n: 0 }]
     ),

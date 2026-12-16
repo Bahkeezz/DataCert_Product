@@ -34,7 +34,7 @@ export async function GET() {
       FROM form_checks
       WHERE user_id = ${user.id}::uuid
       ORDER BY created_at DESC
-      LIMIT 15
+      LIMIT 100
     `;
 
     return NextResponse.json({
@@ -178,7 +178,7 @@ export async function POST(request) {
       FROM form_checks
       WHERE user_id = ${user.id}::uuid
       ORDER BY created_at DESC
-      LIMIT 15
+      LIMIT 100
     `;
 
     return NextResponse.json(
