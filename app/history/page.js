@@ -21,6 +21,9 @@ export default function AuditHistoryPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [modeFilter, setModeFilter] = useState("all");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [togglingId, setTogglingId] = useState(null);
+  const [statusNotice, setStatusNotice] = useState(null);
   const [page, setPage] = useState(1);
 
   useEffect(() => {
@@ -51,6 +54,9 @@ export default function AuditHistoryPage() {
     const q = searchQuery.trim().toLowerCase();
     return runs.filter((r) => {
       if (modeFilter !== "all" && r.check_purpose !== modeFilter) return false;
+      const isClosed = Boolean(r.column_mapping?.is_closed);
+      if (statusFilter === "active" && isClosed) return false;
+      if (statusFilter === "closed" && !isClosed) return false;
       if (!q) return true;
       return (
         String(r.project_name || "").toLowerCase().includes(q) ||
@@ -58,7 +64,48 @@ export default function AuditHistoryPage() {
         String(r.column_mapping?.unique_key_column || "").toLowerCase().includes(q)
       );
     });
-  }, [runs, searchQuery, modeFilter]);
+  }, [runs, searchQuery, modeFilter, statusFilter]);
+
+  async function handleToggleStatus(run) {
+    const nextClosed = !Boolean(run.column_mapping?.is_closed);
+    setTogglingId(run.id);
+    setStatusNotice(null);
+    try {
+      const res = await fetch(`/api/dqa-runs/${encodeURIComponent(run.id)}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ closed: nextClosed }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setStatusNotice({ ok: false, text: data.error || "Could not update status." });
+        return;
+      }
+      setRuns((prev) =>
+        prev.map((item) =>
+          item.id === run.id
+            ? {
+                ...item,
+                column_mapping: {
+                  ...(item.column_mapping || {}),
+                  is_closed: Boolean(data.is_closed),
+                  closed_at: data.closed_at || null,
+                },
+              }
+            : item
+        )
+      );
+      setStatusNotice({
+        ok: true,
+        text: data.message || (nextClosed ? "Dataset closed." : "Dataset reopened."),
+      });
+      window.dispatchEvent(new Event("datacert-runs-updated"));
+    } catch {
+      setStatusNotice({ ok: false, text: "Could not reach DataCert to update status." });
+    } finally {
+      setTogglingId(null);
+    }
+  }
 
   const totalPages = Math.max(1, Math.ceil(filteredRuns.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -82,31 +129,69 @@ export default function AuditHistoryPage() {
       </div>
 
       <section className="saas-card" aria-label="Saved DQA runs table">
+        {statusNotice && (
+          <div
+            className={statusNotice.ok ? "success-banner" : "inline-error-alert"}
+            role={statusNotice.ok ? "status" : "alert"}
+            style={{ marginBottom: "14px" }}
+          >
+            <span>{statusNotice.text}</span>
+          </div>
+        )}
+
         <div className="clearance-toolbar">
-          <div className="slicer-pills" role="group" aria-label="Filter by mode">
-            {[
-              ["all", `All (${runs.length})`],
-              [
-                "field_survey",
-                `Agent payments (${runs.filter((r) => r.check_purpose === "field_survey").length})`,
-              ],
-              [
-                "general_dataset",
-                `Analysis only (${runs.filter((r) => r.check_purpose === "general_dataset").length})`,
-              ],
-            ].map(([val, label]) => (
-              <button
-                key={val}
-                type="button"
-                className={`slicer-pill ${modeFilter === val ? "slicer-pill-active" : ""}`}
-                onClick={() => {
-                  setModeFilter(val);
-                  setPage(1);
-                }}
-              >
-                {label}
-              </button>
-            ))}
+          <div className="history-filter-cluster">
+            <div className="slicer-pills" role="group" aria-label="Filter by mode">
+              {[
+                ["all", `All (${runs.length})`],
+                [
+                  "field_survey",
+                  `Agent payments (${runs.filter((r) => r.check_purpose === "field_survey").length})`,
+                ],
+                [
+                  "general_dataset",
+                  `Analysis only (${runs.filter((r) => r.check_purpose === "general_dataset").length})`,
+                ],
+              ].map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  className={`slicer-pill ${modeFilter === val ? "slicer-pill-active" : ""}`}
+                  onClick={() => {
+                    setModeFilter(val);
+                    setPage(1);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            <div className="slicer-pills" role="group" aria-label="Filter by status">
+              {[
+                ["all", "All status"],
+                [
+                  "active",
+                  `Active (${runs.filter((r) => !r.column_mapping?.is_closed).length})`,
+                ],
+                [
+                  "closed",
+                  `Closed (${runs.filter((r) => Boolean(r.column_mapping?.is_closed)).length})`,
+                ],
+              ].map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  className={`slicer-pill ${statusFilter === val ? "slicer-pill-active" : ""}`}
+                  onClick={() => {
+                    setStatusFilter(val);
+                    setPage(1);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <input
@@ -156,7 +241,12 @@ export default function AuditHistoryPage() {
                   {pagedRuns.map((run) => (
                     <tr key={run.id}>
                       <td>
-                        <div className="key-cell">{run.project_name}</div>
+                        <div className="history-name-row">
+                          <span className="key-cell">{run.project_name}</span>
+                          {run.column_mapping?.is_closed && (
+                            <span className="status-closed-pill">Closed</span>
+                          )}
+                        </div>
                         <div className="agent-cell">
                           {run.column_mapping?.sheet_name
                             ? `Sheet: ${run.column_mapping.sheet_name} | `
@@ -186,12 +276,32 @@ export default function AuditHistoryPage() {
                         <GateBadge score={run.readiness_score} />
                       </td>
                       <td>
-                        <Link
-                          href={`/dqa-score?runId=${encodeURIComponent(run.id)}`}
-                          className="secondary-btn"
-                        >
-                          Open →
-                        </Link>
+                        <div className="history-row-actions">
+                          <Link
+                            href={`/dqa-score?runId=${encodeURIComponent(run.id)}`}
+                            className="secondary-btn"
+                          >
+                            Open →
+                          </Link>
+                          <Link
+                            href={`/check-data?runId=${encodeURIComponent(run.id)}`}
+                            className="neutral-btn"
+                          >
+                            Settings
+                          </Link>
+                          <button
+                            type="button"
+                            className="neutral-btn"
+                            disabled={togglingId === run.id}
+                            onClick={() => handleToggleStatus(run)}
+                          >
+                            {togglingId === run.id
+                              ? "Saving..."
+                              : run.column_mapping?.is_closed
+                                ? "Reopen"
+                                : "Close"}
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}

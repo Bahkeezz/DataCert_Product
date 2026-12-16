@@ -14,18 +14,19 @@ const LIVE_PLATFORMS = [
   "athena",
 ];
 
-// The latest check for each live source (a source checked twice counts once).
+// The latest check for each live source that has not been closed (a source checked twice counts once).
 function liveRunsQuery(userId) {
   return sql`
     SELECT * FROM (
       SELECT DISTINCT ON (source_config::text)
         id, project_name, source_config, unique_key_field, last_synced_at, created_at,
-        readiness_score, gate_status, total_rows
+        readiness_score, gate_status, total_rows, column_mapping
       FROM dqa_runs
       WHERE user_id = ${userId}::uuid
         AND source_config->>'platform' = ANY(${LIVE_PLATFORMS})
       ORDER BY source_config::text, created_at DESC
     ) latest
+    WHERE COALESCE((latest.column_mapping->>'is_closed')::boolean, false) = false
     ORDER BY COALESCE(last_synced_at, created_at) DESC
   `;
 }
@@ -65,6 +66,7 @@ async function loadCounts(userId) {
         WHERE user_id = ${userId}::uuid
           AND check_purpose = 'field_survey'
           AND jsonb_array_length(agent_summaries) > 0
+          AND COALESCE((column_mapping->>'is_closed')::boolean, false) = false
         ORDER BY created_at DESC
         LIMIT 1
       `,

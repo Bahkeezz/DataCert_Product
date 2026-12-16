@@ -152,6 +152,7 @@ export default function DqaScoreDashboardPage() {
   const [editingMinBench, setEditingMinBench] = useState(false);
   const [minBenchInput, setMinBenchInput] = useState("");
   const [isUpdatingBench, setIsUpdatingBench] = useState(false);
+  const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
   const [resolvedGeoData, setResolvedGeoData] = useState({ points: [], loadedGeos: {} });
 
   // Manual Clear (Overlook) state
@@ -679,6 +680,38 @@ export default function DqaScoreDashboardPage() {
     }
   }
 
+  async function handleToggleClosed() {
+    if (!activeRun?.id) return;
+    const nextClosed = !Boolean(activeRun.column_mapping?.is_closed);
+    setErrorMessage("");
+    setFeedbackMsg("");
+    setIsUpdatingStatus(true);
+    try {
+      const res = await fetch(`/api/dqa-runs/${encodeURIComponent(activeRun.id)}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ closed: nextClosed }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMessage(data.error || "Could not update dataset status. Try again.");
+        return;
+      }
+      setFeedbackMsg(
+        data.message ||
+          (nextClosed
+            ? "Dataset closed and moved to Past Checks."
+            : "Dataset reopened and restored to active monitoring.")
+      );
+      window.dispatchEvent(new Event("datacert-runs-updated"));
+      await loadRun(activeRun.id);
+    } catch {
+      setErrorMessage("Could not reach DataCert to update dataset status.");
+    } finally {
+      setIsUpdatingStatus(false);
+    }
+  }
+
   function triggerPrint(mode) {
     setPrintMode(mode);
     setTimeout(() => window.print(), 150);
@@ -872,7 +905,12 @@ export default function DqaScoreDashboardPage() {
         </nav>
 
         <div className="dqs-topbar">
-          <h1 className="fcx-title">Quality Score: {activeRun.project_name}</h1>
+          <div className="dqs-title-wrap">
+            <h1 className="fcx-title">Quality Score: {activeRun.project_name}</h1>
+            {activeRun.column_mapping?.is_closed && (
+              <span className="status-closed-pill">Closed</span>
+            )}
+          </div>
 
           <div className="action-bar no-print">
             <RefreshButton
@@ -886,9 +924,25 @@ export default function DqaScoreDashboardPage() {
               onError={(msg) => setErrorMessage(msg)}
             />
 
-            <Link href="/check-data?editDraft=1" className="neutral-btn dqs-action-btn">
+            <Link
+              href={`/check-data?runId=${encodeURIComponent(activeRun.id)}`}
+              className="neutral-btn dqs-action-btn"
+            >
               Change settings
             </Link>
+
+            <button
+              type="button"
+              className="neutral-btn dqs-action-btn"
+              disabled={isUpdatingStatus}
+              onClick={handleToggleClosed}
+            >
+              {isUpdatingStatus
+                ? "Saving..."
+                : activeRun.column_mapping?.is_closed
+                  ? "Reopen dataset"
+                  : "Close dataset"}
+            </button>
 
             <ExportMenu
               items={[

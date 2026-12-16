@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loadAuditDraft, saveAuditDraft } from "../lib/draft-storage";
@@ -323,7 +324,7 @@ const COUNTRY_CHOICES = [
   { code: "KE", name: "Kenya" },
 ];
 
-export default function UploadWorkspace() {
+export default function UploadWorkspace({ initialRunId = "" }) {
   const router = useRouter();
 
   const [sourceCategory, setSourceCategory] = useState("");
@@ -397,6 +398,8 @@ export default function UploadWorkspace() {
   const [liveRuns, setLiveRuns] = useState([]);
   const [liveLoaded, setLiveLoaded] = useState(false);
   const [showNewDataForm, setShowNewDataForm] = useState(false);
+  const [editingRunId, setEditingRunId] = useState(null);
+  const [editingRunMeta, setEditingRunMeta] = useState(null);
 
   const fileInputRef = useRef(null);
 
@@ -433,6 +436,46 @@ export default function UploadWorkspace() {
     !isGeneralPreAnalysis &&
     (entityScope === "agent" || entityScope === "field_survey_both");
 
+  const resetWorkspaceForNewCheck = useCallback(() => {
+    setEditingRunId(null);
+    setEditingRunMeta(null);
+    setSourceCategory("");
+    setSourcePlatform("");
+    setSelectedFile(null);
+    setWorksheetNames([]);
+    setSelectedSheet("");
+    setDetectedColumns([]);
+    setColumnMapping(EMPTY_MAPPING);
+    setEntityScope("field_survey_both");
+    setGpsMode("single");
+    setProjectName("");
+    setCheckPurpose("field_survey");
+    setScoringMode("weighted");
+    setPassMark(95);
+    setMinInterviewMinutes("");
+    setSelectedSavedTemplate("");
+    setTemplateName("");
+    setKoboApiToken("");
+    setKoboAssetUid("");
+    setKoboPreviewInfo("");
+    setLiveUrl("");
+    setLiveToken("");
+    setLiveSheets([]);
+    setLiveSelectedSheet("");
+    setLivePreviewInfo("");
+    setAthenaDatabases([]);
+    setAthenaDatabase("");
+    setAthenaTables([]);
+    setAthenaTable("");
+    setAthenaPreviewInfo("");
+    setDraftNotice("");
+    setErrorMessage("");
+    setCurrentStep(1);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  }, []);
+
   const loadLiveRuns = useCallback(async () => {
     try {
       const res = await fetch("/api/home?live=1", { cache: "no-store" });
@@ -452,14 +495,153 @@ export default function UploadWorkspace() {
 
     async function init() {
       const params = new URLSearchParams(window.location.search);
-      if (params.get("editDraft") === "1" || params.get("zoho") || params.get("new") === "1") {
+      const runIdParam = params.get("runId") || initialRunId;
+      if (runIdParam || params.get("editDraft") === "1" || params.get("zoho") || params.get("new") === "1") {
         setShowNewDataForm(true);
       }
 
       loadLiveRuns();
 
+      if (runIdParam) {
+        try {
+          const runRes = await fetch(
+            `/api/dqa-runs?runId=${encodeURIComponent(runIdParam)}&settingsOnly=1`,
+            { cache: "no-store" }
+          );
+          if (runRes.status === 401) {
+            window.location.assign("/login");
+            return;
+          }
+          const runData = await runRes.json();
+          if (cancelled) return;
+          if (!runRes.ok || !runData.activeRun) {
+            setErrorMessage(
+              runData.error || "Could not load that dataset's settings."
+            );
+            return;
+          }
+          setSavedMappings(runData.savedMappings || []);
+
+          const run = runData.activeRun;
+          const cm = run.column_mapping || {};
+          const sc = run.source_config || {};
+          const LEGACY_PLATFORM = {
+            kobotoolbox_export: "excel_csv",
+            google_forms: "google_sheets",
+            zoho_forms: "zoho_sheet",
+          };
+          const restoredPlatform =
+            LEGACY_PLATFORM[run.source_platform] || run.source_platform || "excel_csv";
+          const headers = Array.isArray(cm.headers) ? cm.headers : [];
+
+          const restoredMapping = { ...EMPTY_MAPPING };
+          for (const key of Object.keys(EMPTY_MAPPING)) {
+            if (cm[key] !== undefined && cm[key] !== null) {
+              restoredMapping[key] = cm[key];
+            }
+          }
+          const rawUniqueKey =
+            cm.unique_key_column ||
+            run.unique_key_field ||
+            "";
+          restoredMapping.unique_key_column =
+            rawUniqueKey === "__all_rows__" ||
+            rawUniqueKey === "All columns" ||
+            rawUniqueKey === "Full row"
+              ? "__all_rows__"
+              : rawUniqueKey;
+
+          const restoredGpsMode =
+            restoredMapping.gps_lat_column && restoredMapping.gps_lat_column !== "__none__"
+              ? "lat_lon"
+              : "single";
+
+          setEditingRunId(run.id);
+          setEditingRunMeta({
+            id: run.id,
+            projectName: run.project_name || "",
+            sourceType: run.source_type,
+            fileName: cm.file_name || "",
+            isClosed: Boolean(cm.is_closed),
+          });
+          setSourcePlatform(restoredPlatform);
+          setSourceCategory(categoryFromPlatform(restoredPlatform));
+          setProjectName(run.project_name || "");
+          setCheckPurpose(run.check_purpose || "field_survey");
+          setScoringMode(run.scoring_mode || "weighted");
+          setPassMark(Number(cm.pass_mark) === 98 ? 98 : 95);
+          setMinInterviewMinutes(
+            cm.min_interview_source === "custom" && Number(cm.min_interview_seconds) > 0
+              ? String(Math.round((Number(cm.min_interview_seconds) / 60) * 10) / 10)
+              : ""
+          );
+          setEntityScope(cm.entity_scope || "field_survey_both");
+          setDetectedColumns(headers);
+          setColumnMapping(restoredMapping);
+          setGpsMode(restoredGpsMode);
+          setTemplateName(cm.template_name || "");
+
+          if (run.source_type === "kobo_api") {
+            setKoboServerUrl(sc.serverUrl || "https://kf.kobotoolbox.org");
+            setKoboAssetUid(sc.assetUid || "");
+            setKoboPreviewInfo(
+              sc.assetUid
+                ? `Loaded settings for Kobo asset ${sc.assetUid}. Paste your API token in Step 1 before saving changes.`
+                : ""
+            );
+          } else if (run.source_type === "live_link") {
+            const tabName = sc.sheetName || cm.sheet_name || "";
+            setLiveUrl(sc.liveUrl || "");
+            setLiveSelectedSheet(tabName);
+            setLiveSheets(tabName ? [tabName] : []);
+            setLivePreviewInfo(
+              sc.liveUrl
+                ? `Connected to saved link${tabName ? ` (${tabName})` : ""}.`
+                : ""
+            );
+          } else if (run.source_type === "athena_live") {
+            const savedRegion = String(sc.region || "us-east-1").trim();
+            const isPreset = ATHENA_REGIONS.some(
+              (r) => r.value !== "__custom__" && r.value === savedRegion
+            );
+            setAthenaRegionPreset(isPreset ? savedRegion : "__custom__");
+            setAthenaCustomRegion(isPreset ? "" : savedRegion);
+            setAthenaOutputLocation(sc.outputLocation || "");
+            setAthenaDatabase(sc.database || "");
+            setAthenaTable(sc.table || "");
+            setAthenaDatabases(sc.database ? [sc.database] : []);
+            setAthenaTables(sc.table ? [{ name: sc.table }] : []);
+            setAthenaPreviewInfo(
+              sc.database && sc.table
+                ? `Loaded Athena target ${sc.database}.${sc.table}. Enter AWS keys in Step 1 before saving changes.`
+                : ""
+            );
+          } else {
+            const savedSheet = sc.sheetName || cm.sheet_name || "";
+            setSelectedSheet(savedSheet);
+            setWorksheetNames(savedSheet ? [savedSheet] : []);
+            // Only attach local draft file if it matches this exact run's filename
+            const draft = await loadAuditDraft().catch(() => null);
+            if (!cancelled && draft?.file && (!cm.file_name || draft.file.name === cm.file_name)) {
+              setSelectedFile(draft.file);
+            }
+          }
+
+          setCurrentStep(headers.length > 0 ? 2 : 1);
+          setDraftNotice(
+            `Editing "${run.project_name}". Switch between Step 1, Step 2, and Step 3 freely, then click Save & re-score dataset.`
+          );
+          return;
+        } catch {
+          if (!cancelled) {
+            setErrorMessage("Could not load that dataset's settings.");
+          }
+          return;
+        }
+      }
+
       try {
-        const res = await fetch("/api/dqa-runs", { cache: "no-store" });
+        const res = await fetch("/api/dqa-runs?settingsOnly=1", { cache: "no-store" });
         if (res.status === 401) {
           window.location.assign("/login");
           return;
@@ -542,7 +724,7 @@ export default function UploadWorkspace() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [initialRunId, loadLiveRuns]);
 
   // Zoho: is sign-in set up, and is this person connected?
   useEffect(() => {
@@ -1075,6 +1257,7 @@ export default function UploadWorkspace() {
     event.preventDefault();
     setErrorMessage("");
 
+    let fileToSubmit = selectedFile;
     if (isKoboLive) {
       if (!koboAssetUid.trim() || !koboApiToken.trim()) {
         setErrorMessage(
@@ -1101,9 +1284,24 @@ export default function UploadWorkspace() {
         );
         return;
       }
-    } else if (!selectedFile) {
-      setErrorMessage("Upload a CSV or Excel file before running the check.");
-      return;
+    } else if (!fileToSubmit) {
+      if (editingRunId) {
+        const draft = await loadAuditDraft().catch(() => null);
+        if (
+          draft?.file &&
+          (!editingRunMeta?.fileName || draft.file.name === editingRunMeta.fileName)
+        ) {
+          fileToSubmit = draft.file;
+        }
+      }
+      if (!fileToSubmit) {
+        setErrorMessage(
+          editingRunId
+            ? `Re-attach "${editingRunMeta?.fileName || "your CSV or Excel file"}" in Step 1 (Choose data) to save and re-score these settings.`
+            : "Upload a CSV or Excel file before running the check."
+        );
+        return;
+      }
     }
 
     if (!columnMapping.unique_key_column && !isGeneralPreAnalysis) {
@@ -1154,7 +1352,7 @@ export default function UploadWorkspace() {
     setIsSubmitting(true);
     try {
       await saveAuditDraft({
-        file: isLocalUpload ? selectedFile : null,
+        file: isLocalUpload ? fileToSubmit : null,
         sourcePlatform,
         projectName,
         checkPurpose,
@@ -1217,10 +1415,13 @@ export default function UploadWorkspace() {
         formData.append("athenaTable", athenaTable);
       } else {
         formData.append("sourceType", "csv_excel");
-        formData.append("file", selectedFile);
+        formData.append("file", fileToSubmit);
       }
 
-      const response = await fetch("/api/dqa-runs", {
+      const targetEndpoint = editingRunId
+        ? `/api/dqa-runs/${encodeURIComponent(editingRunId)}/refresh`
+        : "/api/dqa-runs";
+      const response = await fetch(targetEndpoint, {
         method: "POST",
         body: formData,
       });
@@ -1234,7 +1435,8 @@ export default function UploadWorkspace() {
         return;
       }
 
-      router.push(`/dqa-score?runId=${encodeURIComponent(payload.activeRun.id)}`);
+      const targetRunId = payload.activeRun?.id || editingRunId;
+      router.push(`/dqa-score?runId=${encodeURIComponent(targetRunId)}`);
     } catch {
       setErrorMessage(
         "We couldn't reach DataCert. Check your internet connection and try again."
@@ -1331,9 +1533,15 @@ export default function UploadWorkspace() {
         </nav>
         <div className="cd-header-row">
           <div>
-            <h1 className="fcx-title">Check your survey data</h1>
+            <h1 className="fcx-title">
+              {editingRunId
+                ? `Edit settings: ${editingRunMeta?.projectName || projectName || "Dataset"}`
+                : "Check your survey data"}
+            </h1>
             <p className="fcx-tagline">
-              Monitor connected datasets or bring in a new source to score quality in minutes.
+              {editingRunId
+                ? "Change any step (source, column matches, or scoring rules) and save to re-score this exact dataset."
+                : "Monitor connected datasets or bring in a new source to score quality in minutes."}
             </p>
           </div>
           {isShowingLiveView && (
@@ -1341,14 +1549,35 @@ export default function UploadWorkspace() {
               type="button"
               className="cd-add-btn"
               onClick={() => {
-                setErrorMessage("");
+                resetWorkspaceForNewCheck();
                 setShowNewDataForm(true);
               }}
             >
               + Check new data
             </button>
           )}
-          {!isShowingLiveView && liveRuns.length > 0 && (
+          {!isShowingLiveView && editingRunId && (
+            <div className="cd-header-actions">
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={() => {
+                  resetWorkspaceForNewCheck();
+                  setShowNewDataForm(true);
+                  router.replace("/check-data?new=1");
+                }}
+              >
+                + Start new check
+              </button>
+              <Link
+                href={`/dqa-score?runId=${encodeURIComponent(editingRunId)}`}
+                className="secondary-btn"
+              >
+                &lt;- Back to Quality Score
+              </Link>
+            </div>
+          )}
+          {!isShowingLiveView && !editingRunId && liveRuns.length > 0 && (
             <button
               type="button"
               className="secondary-btn"
@@ -2684,8 +2913,10 @@ export default function UploadWorkspace() {
                     {isSubmitting ? (
                       <>
                         <span className="spinner" aria-hidden="true" />
-                        <span>Checking your data…</span>
+                        <span>{editingRunId ? "Saving & re-scoring..." : "Checking your data..."}</span>
                       </>
+                    ) : editingRunId ? (
+                      "Save & re-score dataset"
                     ) : (
                       "Check data quality"
                     )}

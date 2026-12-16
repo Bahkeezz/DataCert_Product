@@ -16,25 +16,102 @@ import {
 
 export const dynamic = "force-dynamic";
 
+function buildOverrides(payload, existingMapping = {}) {
+  const overrides = {};
+  if (payload.projectName !== undefined) {
+    overrides.projectName = String(payload.projectName || "").trim();
+  }
+  if (payload.checkPurpose && ["field_survey", "general_dataset"].includes(payload.checkPurpose)) {
+    overrides.checkPurpose = payload.checkPurpose;
+  }
+  if (payload.scoringMode && ["weighted", "equal"].includes(payload.scoringMode)) {
+    overrides.scoringMode = payload.scoringMode;
+  }
+  if (payload.uniqueKey !== undefined && payload.uniqueKey !== "") {
+    overrides.uniqueKey = String(payload.uniqueKey);
+  }
+  if (payload.entityScope) {
+    overrides.entityScope = String(payload.entityScope);
+  }
+  if (payload.sheetName !== undefined) {
+    overrides.sheetName = String(payload.sheetName || "");
+  }
+  if (payload.templateName !== undefined) {
+    overrides.templateName = String(payload.templateName || "").trim();
+  }
+  if (Number(payload.passMark) === 98 || Number(payload.passMark) === 95) {
+    overrides.passMark = Number(payload.passMark);
+  }
+  if (payload.columnMapping && typeof payload.columnMapping === "object") {
+    overrides.mappingOverrides = {
+      ...existingMapping,
+      ...payload.columnMapping,
+    };
+  }
+  if (payload.minInterviewMinutes !== undefined) {
+    const mins = Number(payload.minInterviewMinutes);
+    overrides.minInterviewSeconds =
+      Number.isFinite(mins) && mins > 0 ? Math.round(mins * 60) : null;
+  }
+  return overrides;
+}
+
 /**
  * POST /api/dqa-runs/:id/refresh
- * Pulls the latest data from the check's live source and re-scores the same check.
- * Secrets (Kobo token, Athena keys, Zoho token) are sent with the request and never stored.
+ * Pulls the latest data (or accepts an updated file) and re-scores the check in place,
+ * optionally applying updated settings overrides.
  */
 export async function POST(request, context) {
   try {
     const user = await getCurrentUser();
-    if (!user) {
-      return unauthorizedResponse();
-    }
+    if (!user) return unauthorizedResponse();
+
     const { id } = await context.params;
     if (!isValidUuid(id)) {
       return NextResponse.json({ error: "Invalid check ID." }, { status: 400 });
     }
 
-    const { body, errorResponse } = await parseJsonBody(request);
-    if (errorResponse) {
-      return errorResponse;
+    const contentType = String(request.headers.get("content-type") || "").toLowerCase();
+    let body = {};
+    let uploadedFile = null;
+
+    if (contentType.includes("multipart/form-data")) {
+      const fd = await request.formData();
+      const rawFile = fd.get("file");
+      if (rawFile && typeof rawFile === "object" && typeof rawFile.arrayBuffer === "function") {
+        uploadedFile = rawFile;
+      }
+      let parsedMapping = null;
+      const rawMap = String(fd.get("columnMapping") || "").trim();
+      if (rawMap) {
+        try {
+          parsedMapping = JSON.parse(rawMap);
+        } catch {
+          parsedMapping = null;
+        }
+      }
+      body = {
+        projectName: fd.has("projectName") ? fd.get("projectName") : undefined,
+        checkPurpose: fd.has("checkPurpose") ? fd.get("checkPurpose") : undefined,
+        scoringMode: fd.has("scoringMode") ? fd.get("scoringMode") : undefined,
+        uniqueKey: fd.has("uniqueKey") ? fd.get("uniqueKey") : undefined,
+        entityScope: fd.has("entityScope") ? fd.get("entityScope") : undefined,
+        passMark: fd.has("passMark") ? fd.get("passMark") : undefined,
+        minInterviewMinutes: fd.has("minInterviewMinutes")
+          ? fd.get("minInterviewMinutes")
+          : undefined,
+        sheetName: fd.has("sheetName") ? fd.get("sheetName") : undefined,
+        templateName: fd.has("templateName") ? fd.get("templateName") : undefined,
+        columnMapping: parsedMapping,
+        koboApiToken: fd.get("koboApiToken") || "",
+        liveToken: fd.get("liveToken") || "",
+        athenaAccessKeyId: fd.get("athenaAccessKeyId") || "",
+        athenaSecretAccessKey: fd.get("athenaSecretAccessKey") || "",
+      };
+    } else {
+      const parsed = await parseJsonBody(request);
+      if (parsed.errorResponse) return parsed.errorResponse;
+      body = parsed.body || {};
     }
 
     const runs = await sql`
@@ -49,29 +126,44 @@ export async function POST(request, context) {
     }
     const run = runs[0];
 
-    if (!isLiveSource(run)) {
+    if (!isLiveSource(run) && !uploadedFile) {
       return NextResponse.json(
         {
           error:
-            "This check came from an uploaded file, so there's nothing to refresh. Upload the new file instead.",
+            "This check came from an uploaded file. Attach the CSV or Excel file to update its settings.",
+          needs: "file",
         },
         { status: 400 }
       );
     }
 
-    const source = await loadRunRows(run, { secrets: body, userId: user.id });
-    const minMinutes = Number(body?.minInterviewMinutes);
-    const overrides =
-      Number.isFinite(minMinutes) && minMinutes > 0
-        ? { minInterviewSeconds: Math.round(minMinutes * 60) }
-        : {};
+    const overrides = buildOverrides(body, run.column_mapping || {});
+    const source = await loadRunRows(run, {
+      secrets: body,
+      file: uploadedFile,
+      userId: user.id,
+      sheetNameOverride: overrides.sheetName || "",
+    });
     const result = evaluateRunRows(run, source, overrides);
-    const { keptDecisions } = await saveRescoredRun(run, user.id, result, { touchSync: true });
+
+    if (overrides.sheetName && run.source_config) {
+      const nextCfg = { ...run.source_config, sheetName: overrides.sheetName };
+      await sql`
+        UPDATE dqa_runs
+        SET source_config = ${JSON.stringify(nextCfg)}::jsonb
+        WHERE id = ${id}::uuid AND user_id = ${user.id}::uuid
+      `;
+    }
+
+    const { keptDecisions } = await saveRescoredRun(run, user.id, result, {
+      touchSync: isLiveSource(run),
+    });
 
     return NextResponse.json({
       ok: true,
+      activeRun: { id: run.id },
       keptDecisions,
-      message: `Refreshed. ${result.run.total_rows} rows checked.`,
+      message: `Updated and re-scored. ${result.run.total_rows} rows checked.`,
     });
   } catch (error) {
     if (error instanceof SourceNeedsInput) {

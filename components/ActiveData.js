@@ -74,7 +74,41 @@ function SourceBadge({ platform }) {
 export default function ActiveData({ live = [], onRefreshList }) {
   const [notice, setNotice] = useState(null);
   const [page, setPage] = useState(1);
+  const [closingId, setClosingId] = useState(null);
   const [, forceTick] = useState(0);
+
+  async function handleCloseRun(run) {
+    setClosingId(run.id);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/dqa-runs/${encodeURIComponent(run.id)}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ closed: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setNotice({
+          ok: false,
+          text: data.error || "Could not close that dataset. Try again.",
+        });
+        return;
+      }
+      setNotice({
+        ok: true,
+        text: data.message || `${run.project_name} closed and moved to Past Checks.`,
+      });
+      window.dispatchEvent(new Event("datacert-runs-updated"));
+      onRefreshList?.();
+    } catch {
+      setNotice({
+        ok: false,
+        text: "Could not reach DataCert to close that dataset.",
+      });
+    } finally {
+      setClosingId(null);
+    }
+  }
 
   useEffect(() => {
     const t = setInterval(() => forceTick((n) => n + 1), 60000);
@@ -165,11 +199,25 @@ export default function ActiveData({ live = [], onRefreshList }) {
                           onError={(msg) => setNotice({ ok: false, text: msg })}
                         />
                         <Link
+                          href={`/check-data?runId=${encodeURIComponent(run.id)}`}
+                          className="ld-action-link"
+                        >
+                          Settings
+                        </Link>
+                        <Link
                           href={`/dqa-score?runId=${encodeURIComponent(run.id)}`}
                           className="ld-open-btn"
                         >
                           Open score -&gt;
                         </Link>
+                        <button
+                          type="button"
+                          className="ld-close-btn"
+                          disabled={closingId === run.id}
+                          onClick={() => handleCloseRun(run)}
+                        >
+                          {closingId === run.id ? "Closing..." : "Close"}
+                        </button>
                       </div>
                     </td>
                   </tr>

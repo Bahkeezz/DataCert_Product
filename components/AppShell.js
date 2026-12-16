@@ -188,12 +188,17 @@ export default function AppShell({ initialUser = null, children }) {
   useEffect(() => {
     if (!signedIn || isAuthRoute || isApprovalRoute) return;
     let cancelled = false;
-    fetch("/api/home?counts=1", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => !cancelled && d?.counts && setCounts(d.counts))
-      .catch(() => {});
+    function fetchCounts() {
+      fetch("/api/home?counts=1", { cache: "no-store" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => !cancelled && d?.counts && setCounts(d.counts))
+        .catch(() => {});
+    }
+    fetchCounts();
+    window.addEventListener("datacert-runs-updated", fetchCounts);
     return () => {
       cancelled = true;
+      window.removeEventListener("datacert-runs-updated", fetchCounts);
     };
   }, [pathname, signedIn, isAuthRoute, isApprovalRoute]);
 

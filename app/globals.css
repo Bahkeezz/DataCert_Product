@@ -6495,7 +6495,9 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
 .ld-actions { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; }
 .ld-actions .refresh-control { display: inline-flex; align-items: center; }
 .ld-actions .refresh-btn,
-.ld-open-btn {
+.ld-open-btn,
+.ld-action-link,
+.ld-close-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -6512,10 +6514,18 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
   text-decoration: none;
   white-space: nowrap;
   cursor: pointer;
-  transition: border-color .15s, background .15s;
+  transition: border-color .15s, background .15s, color .15s;
 }
 .ld-actions .refresh-btn:hover,
-.ld-open-btn:hover { background: #F8FAFC; border-color: #94A3B8; }
+.ld-open-btn:hover,
+.ld-action-link:hover { background: #F8FAFC; border-color: #94A3B8; }
+.ld-close-btn { color: var(--color-text-muted); }
+.ld-close-btn:hover:not(:disabled) {
+  background: #FEF2F2;
+  border-color: #FCA5A5;
+  color: #991B1B;
+}
+.ld-close-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .ld-footer {
   display: flex;
@@ -7204,4 +7214,47 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
   padding: 4px 10px;
   font-size: 12px;
   min-height: 30px;
+}
+
+.cd-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.dqs-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.status-closed-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #F1F5F9;
+  border: 1px solid #CBD5E1;
+  color: #475569;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.history-filter-cluster {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.history-name-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.history-row-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: nowrap;
 }

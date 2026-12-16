@@ -87,6 +87,7 @@ export async function GET(request) {
 
     const { searchParams } = new URL(request.url);
     const requestedRunId = searchParams.get("runId");
+    const settingsOnly = searchParams.get("settingsOnly") === "1";
     if (requestedRunId && !isValidUuid(requestedRunId)) {
       return NextResponse.json(
         { error: "Invalid runId parameter." },
@@ -94,7 +95,46 @@ export async function GET(request) {
       );
     }
 
-    // The list leaves out the map points; the open check is loaded in full below.
+    if (settingsOnly) {
+      const [runRows, templateRows] = await Promise.all([
+        requestedRunId
+          ? sql`
+              SELECT
+                id,
+                project_name,
+                check_purpose,
+                source_type,
+                source_platform,
+                source_config,
+                scoring_mode,
+                unique_key_field,
+                (column_mapping - 'field_points' - 'row_areas' - 'cleanup') AS column_mapping,
+                last_synced_at,
+                created_at
+              FROM dqa_runs
+              WHERE id = ${requestedRunId}::uuid AND user_id = ${user.id}::uuid
+              LIMIT 1
+            `
+          : Promise.resolve([]),
+        sql`
+          SELECT
+            source_platform,
+            (column_mapping - 'field_points' - 'row_areas' - 'cleanup') AS column_mapping,
+            created_at
+          FROM dqa_runs
+          WHERE user_id = ${user.id}::uuid
+            AND COALESCE(column_mapping->>'template_name', '') <> ''
+          ORDER BY created_at DESC
+          LIMIT 40
+        `,
+      ]);
+      return NextResponse.json({
+        activeRun: runRows[0] || null,
+        savedMappings: extractSavedMappings(templateRows),
+      });
+    }
+
+    // The list leaves out heavy map points and agent arrays; the open check is loaded in full below.
     const recentRuns = await sql`
       SELECT
         id,
@@ -105,7 +145,6 @@ export async function GET(request) {
         scoring_mode,
         unique_key_field,
         (column_mapping - 'field_points' - 'row_areas' - 'cleanup') AS column_mapping,
-        agent_summaries,
         total_rows,
         clean_rows,
         flagged_rows_count,
