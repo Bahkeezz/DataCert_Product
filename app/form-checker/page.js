@@ -172,6 +172,7 @@ function formatFixChecklistText(fc) {
 }
 
 export default function FormCheckerPage() {
+  const [formPurpose, setFormPurpose] = useState("field_survey");
   const [platform, setPlatform] = useState("kobotoolbox");
   const [agentType, setAgentType] = useState("both");
   const [formName, setFormName] = useState("");
@@ -283,6 +284,7 @@ export default function FormCheckerPage() {
     setErrorMessage("");
     setStatusNotice(null);
     setRecheckSourceName("");
+    setFormPurpose("field_survey");
     setFormName("");
     setPlatform("kobotoolbox");
     setAgentType("both");
@@ -298,6 +300,7 @@ export default function FormCheckerPage() {
     setErrorMessage("");
     setStatusNotice(null);
     setRecheckSourceName(fc.form_name || "");
+    setFormPurpose(fc?.checks_detail?.form_purpose === "general_form" ? "general_form" : "field_survey");
     setFormName(fc.form_name || "");
     setPlatform(fc.platform || "kobotoolbox");
     setAgentType(fc.agent_type || "both");
@@ -375,11 +378,12 @@ export default function FormCheckerPage() {
     setIsSubmitting(true);
     try {
       const fd = new FormData();
+      fd.append("formPurpose", formPurpose);
       fd.append("platform", platform);
-      fd.append("agentType", agentType);
+      fd.append("agentType", formPurpose === "general_form" ? "both" : agentType);
       fd.append("formName", formName);
       fd.append("formFile", formFile);
-      if (rosterFile) {
+      if (formPurpose === "field_survey" && rosterFile) {
         fd.append("rosterFile", rosterFile);
       }
       fd.append("checkSkipLogic", checkSkipLogic ? "1" : "0");
@@ -439,6 +443,8 @@ export default function FormCheckerPage() {
   const warnings = findings.filter((f) => f.severity !== "blocker");
   const activeClosed = isCheckClosed(activeCheck);
   const activeOptions = activeCheck?.checks_detail?.options || {};
+  const activeIsGeneral = activeCheck?.checks_detail?.form_purpose === "general_form";
+  const uploadIsGeneral = formPurpose === "general_form";
 
   return (
     <main id="main-content" className="workspace-stack fcx" tabIndex={-1}>
@@ -486,8 +492,10 @@ export default function FormCheckerPage() {
               {view === "hub"
                 ? "Review audited draft forms, upload fixed versions, or close completed checks."
                 : view === "report" && activeCheck
-                  ? `${PLATFORM_LABELS[activeCheck.platform] || activeCheck.platform} · ${AGENT_TYPE_LABELS[activeCheck.agent_type] || activeCheck.agent_type}${activeCheck.created_at ? ` · Checked ${formatCheckedAt(activeCheck.created_at)}` : ""}`
-                  : "Upload your draft form before fieldwork. We'll catch logic errors, constraint issues, and agent ID mismatches."}
+                  ? `${PLATFORM_LABELS[activeCheck.platform] || activeCheck.platform} · ${activeIsGeneral ? "General form" : (AGENT_TYPE_LABELS[activeCheck.agent_type] || activeCheck.agent_type)}${activeCheck.created_at ? ` · Checked ${formatCheckedAt(activeCheck.created_at)}` : ""}`
+                  : uploadIsGeneral
+                    ? "Upload any form (training, registration, internal ops, or survey). We check structure, skip logic, choice lists, and validation rules."
+                    : "Upload your draft form before fieldwork. We'll catch logic errors, constraint issues, and agent ID mismatches."}
             </p>
           </div>
 
@@ -592,7 +600,9 @@ export default function FormCheckerPage() {
                           <td>
                             <div className="ld-dataset-name">{fc.form_name}</div>
                             <div className="ld-dataset-sub">
-                              {AGENT_TYPE_LABELS[fc.agent_type] || fc.agent_type}
+                              {fc?.checks_detail?.form_purpose === "general_form"
+                                ? "General form"
+                                : AGENT_TYPE_LABELS[fc.agent_type] || fc.agent_type}
                             </div>
                           </td>
                           <td className="ld-synced-cell">
@@ -665,7 +675,31 @@ export default function FormCheckerPage() {
           </div>
 
           <form onSubmit={handleSubmit} className="fcx-form" noValidate>
-            <div className="fcx-fields-3">
+            <div className="fcx-fields-grid">
+              <div className="fcx-field">
+                <label htmlFor="form-purpose-select">What is this form for?</label>
+                <div className="fcx-control">
+                  <span className="fcx-control-icon"><Icon name="doc" size={16} /></span>
+                  <select
+                    id="form-purpose-select"
+                    value={formPurpose}
+                    onChange={(e) => {
+                      const next = e.target.value;
+                      setFormPurpose(next);
+                      if (next === "general_form") {
+                        setRosterFile(null);
+                        if (rosterInputRef.current) rosterInputRef.current.value = "";
+                      }
+                      if (errorMessage) setErrorMessage("");
+                    }}
+                  >
+                    <option value="field_survey">Field survey (with agents)</option>
+                    <option value="general_form">General form (no agents)</option>
+                  </select>
+                  <span className="fcx-control-caret"><Icon name="chevron" size={15} /></span>
+                </div>
+              </div>
+
               <div className="fcx-field">
                 <label htmlFor="form-platform-select">Which form tool?</label>
                 <div className="fcx-control">
@@ -683,22 +717,24 @@ export default function FormCheckerPage() {
                 </div>
               </div>
 
-              <div className="fcx-field">
-                <label htmlFor="agent-type-select">Who will fill in the form?</label>
-                <div className="fcx-control">
-                  <span className="fcx-control-icon"><Icon name="people" size={16} /></span>
-                  <select
-                    id="agent-type-select"
-                    value={agentType}
-                    onChange={(e) => setAgentType(e.target.value)}
-                  >
-                    <option value="both">Agents and external enumerators</option>
-                    <option value="internal_farmex">Our agents only</option>
-                    <option value="external_excel">External enumerators only</option>
-                  </select>
-                  <span className="fcx-control-caret"><Icon name="chevron" size={15} /></span>
+              {!uploadIsGeneral && (
+                <div className="fcx-field">
+                  <label htmlFor="agent-type-select">Who will fill in the form?</label>
+                  <div className="fcx-control">
+                    <span className="fcx-control-icon"><Icon name="people" size={16} /></span>
+                    <select
+                      id="agent-type-select"
+                      value={agentType}
+                      onChange={(e) => setAgentType(e.target.value)}
+                    >
+                      <option value="both">Agents and external enumerators</option>
+                      <option value="internal_farmex">Our agents only</option>
+                      <option value="external_excel">External enumerators only</option>
+                    </select>
+                    <span className="fcx-control-caret"><Icon name="chevron" size={15} /></span>
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="fcx-field">
                 <label htmlFor="form-name-input">Form name</label>
@@ -707,7 +743,11 @@ export default function FormCheckerPage() {
                     type="text"
                     id="form-name-input"
                     required
-                    placeholder="e.g. Kano Maize Registration v2"
+                    placeholder={
+                      uploadIsGeneral
+                        ? "e.g. Farmer Training Attendance"
+                        : "e.g. Kano Maize Registration v2"
+                    }
                     value={formName}
                     onChange={(e) => {
                       setFormName(e.target.value);
@@ -718,9 +758,9 @@ export default function FormCheckerPage() {
               </div>
             </div>
 
-            <div className="fcx-divider"><span>Upload Files</span></div>
+            <div className="fcx-divider"><span>{uploadIsGeneral ? "Upload Form" : "Upload Files"}</span></div>
 
-            <div className="fcx-upload-row">
+            <div className={`fcx-upload-row ${uploadIsGeneral ? "is-single" : ""}`}>
               <div className="fcx-field">
                 <div className="fcx-label-row">
                   <span className="fcx-label">Your draft form</span>
@@ -761,49 +801,54 @@ export default function FormCheckerPage() {
                     <span className="fcx-chip"><Icon name="check" size={12} /> Checks syntax</span>
                     <span className="fcx-chip"><Icon name="check" size={12} /> Logic loops</span>
                     <span className="fcx-chip"><Icon name="check" size={12} /> Skip conditions</span>
+                    {uploadIsGeneral && (
+                      <span className="fcx-chip"><Icon name="check" size={12} /> Phone &amp; numeric rules</span>
+                    )}
                   </span>
                 </div>
               </div>
 
-              <div className="fcx-field">
-                <div className="fcx-label-row">
-                  <span className="fcx-label">Agent list (optional)</span>
+              {!uploadIsGeneral && (
+                <div className="fcx-field">
+                  <div className="fcx-label-row">
+                    <span className="fcx-label">Agent list (optional)</span>
+                  </div>
+                  <div
+                    className={`fcx-drop fcx-drop-alt ${dragTarget === "roster" ? "is-dragging" : ""} ${rosterFile ? "has-file" : ""}`}
+                    role="button"
+                    tabIndex={0}
+                    aria-label="Upload agent list (optional)"
+                    {...openPicker(rosterInputRef)}
+                    {...dropHandlers("roster", setRosterFile)}
+                  >
+                    <input
+                      ref={rosterInputRef}
+                      type="file"
+                      id="optional-roster-file"
+                      className="sr-only"
+                      accept=".csv,.xlsx"
+                      onChange={(e) => setRosterFile(e.target.files?.[0] || null)}
+                    />
+                    <span className="fcx-drop-glyph"><Icon name={rosterFile ? "check" : "roster-file"} size={40} /></span>
+                    <span className="fcx-drop-title">
+                      {rosterFile ? (
+                        rosterFile.name
+                      ) : (
+                        <>Drop agent roster for typo check, or <span className="fcx-browse">browse</span></>
+                      )}
+                    </span>
+                    <span className="fcx-drop-meta">
+                      {rosterFile
+                        ? `${fileSize(rosterFile)} · Click to replace`
+                        : "Verify form uses matching agent IDs (.csv, .xlsx)"}
+                    </span>
+                    <span className="fcx-chips">
+                      <span className="fcx-chip fcx-chip-grey"><Icon name="check" size={12} /> Agent ID validation</span>
+                      <span className="fcx-chip fcx-chip-grey"><Icon name="check" size={12} /> Typo scan</span>
+                    </span>
+                  </div>
                 </div>
-                <div
-                  className={`fcx-drop fcx-drop-alt ${dragTarget === "roster" ? "is-dragging" : ""} ${rosterFile ? "has-file" : ""}`}
-                  role="button"
-                  tabIndex={0}
-                  aria-label="Upload agent list (optional)"
-                  {...openPicker(rosterInputRef)}
-                  {...dropHandlers("roster", setRosterFile)}
-                >
-                  <input
-                    ref={rosterInputRef}
-                    type="file"
-                    id="optional-roster-file"
-                    className="sr-only"
-                    accept=".csv,.xlsx"
-                    onChange={(e) => setRosterFile(e.target.files?.[0] || null)}
-                  />
-                  <span className="fcx-drop-glyph"><Icon name={rosterFile ? "check" : "roster-file"} size={40} /></span>
-                  <span className="fcx-drop-title">
-                    {rosterFile ? (
-                      rosterFile.name
-                    ) : (
-                      <>Drop agent roster for typo check, or <span className="fcx-browse">browse</span></>
-                    )}
-                  </span>
-                  <span className="fcx-drop-meta">
-                    {rosterFile
-                      ? `${fileSize(rosterFile)} · Click to replace`
-                      : "Verify form uses matching agent IDs (.csv, .xlsx)"}
-                  </span>
-                  <span className="fcx-chips">
-                    <span className="fcx-chip fcx-chip-grey"><Icon name="check" size={12} /> Agent ID validation</span>
-                    <span className="fcx-chip fcx-chip-grey"><Icon name="check" size={12} /> Typo scan</span>
-                  </span>
-                </div>
-              </div>
+              )}
             </div>
 
             <div className="fcx-advanced">
@@ -820,18 +865,27 @@ export default function FormCheckerPage() {
               </button>
               {showAdvanced && (
                 <div className="fcx-advanced-inline">
-                  <label className="fcx-check-inline">
-                    <input type="checkbox" checked={checkSkipLogic} onChange={(e) => setCheckSkipLogic(e.target.checked)} />
-                    <span>Check skip logic constraints</span>
-                  </label>
-                  <label className="fcx-check-inline">
-                    <input type="checkbox" checked={checkCascades} onChange={(e) => setCheckCascades(e.target.checked)} />
-                    <span>Verify cascade choices</span>
-                  </label>
+                  {!uploadIsGeneral && (
+                    <>
+                      <label className="fcx-check-inline">
+                        <input type="checkbox" checked={checkSkipLogic} onChange={(e) => setCheckSkipLogic(e.target.checked)} />
+                        <span>Check skip logic constraints</span>
+                      </label>
+                      <label className="fcx-check-inline">
+                        <input type="checkbox" checked={checkCascades} onChange={(e) => setCheckCascades(e.target.checked)} />
+                        <span>Verify cascade choices</span>
+                      </label>
+                    </>
+                  )}
                   <label className="fcx-check-inline">
                     <input type="checkbox" checked={checkRequired} onChange={(e) => setCheckRequired(e.target.checked)} />
                     <span>Check required fields</span>
                   </label>
+                  {uploadIsGeneral && (
+                    <span className="fcx-advanced-note">
+                      Skip logic and choice-list checks always run automatically for General forms.
+                    </span>
+                  )}
                 </div>
               )}
             </div>
@@ -891,7 +945,9 @@ export default function FormCheckerPage() {
                 {activeClosed
                   ? "This form check is marked closed and no longer shows as pending. You can reopen it or upload a new version anytime."
                   : activeCheck.status === "certified"
-                    ? "Your draft form passed all mandatory field readiness checks. Once you begin collecting data, score the incoming submissions in Check data."
+                    ? activeIsGeneral
+                      ? "Your draft form passed all structural and logic checks. Once responses arrive, you can run pre-analysis quality checks in Check data."
+                      : "Your draft form passed all mandatory field readiness checks. Once you begin collecting data, score the incoming submissions in Check data."
                     : `Found ${blockers.length} blocker${blockers.length === 1 ? "" : "s"}${warnings.length > 0 ? ` and ${warnings.length} warning${warnings.length === 1 ? "" : "s"}` : ""}. Share the fix list with your form builder, upload the updated file, or close this draft if you're done.`}
               </p>
             </div>
@@ -979,9 +1035,15 @@ export default function FormCheckerPage() {
               <strong className="fcx-metric-val tabular-nums">{warnings.length}</strong>
             </div>
             <div className="fcx-metric-tile">
-              <span className="fcx-metric-label">Agent roster</span>
+              <span className="fcx-metric-label">
+                {activeIsGeneral ? "Form mode" : "Agent roster"}
+              </span>
               <strong className="fcx-metric-val">
-                {activeCheck.checks_detail?.roster_checked ? "Checked" : "Not uploaded"}
+                {activeIsGeneral
+                  ? "General form"
+                  : activeCheck.checks_detail?.roster_checked
+                    ? "Checked"
+                    : "Not uploaded"}
               </strong>
             </div>
           </div>
@@ -990,11 +1052,16 @@ export default function FormCheckerPage() {
             <li className="checklist-row-item">
               <div>
                 <p className="checklist-row-title">
-                  1. Agents must pick their ID from a list
+                  {activeIsGeneral
+                    ? "1. Form structure and question names are clean"
+                    : "1. Agents must pick their ID from a list"}
                 </p>
                 <p className="checklist-row-desc">
-                  {activeCheck.checks_detail?.agent_gate_note ||
-                    "Typed-in agent IDs lead to typos and payment mix-ups, so the form should use a list."}
+                  {activeIsGeneral
+                    ? activeCheck.checks_detail?.structure_note ||
+                      "Every question has a valid type and unique field name."
+                    : activeCheck.checks_detail?.agent_gate_note ||
+                      "Typed-in agent IDs lead to typos and payment mix-ups, so the form should use a list."}
                 </p>
               </div>
               <span
@@ -1009,10 +1076,15 @@ export default function FormCheckerPage() {
             <li className="checklist-row-item">
               <div>
                 <p className="checklist-row-title">
-                  2. Each response can be traced
+                  {activeIsGeneral
+                    ? "2. Choice lists and skip logic work properly"
+                    : "2. Each response can be traced"}
                 </p>
                 <p className="checklist-row-desc">
-                  The form records a response ID, start and end time, and GPS location.
+                  {activeIsGeneral
+                    ? activeCheck.checks_detail?.logic_note ||
+                      "Skip conditions and choice lists match valid fields and options."
+                    : "The form records a response ID, start and end time, and GPS location."}
                 </p>
               </div>
               <span
@@ -1027,10 +1099,14 @@ export default function FormCheckerPage() {
             <li className="checklist-row-item">
               <div>
                 <p className="checklist-row-title">
-                  3. Answers are checked as they're entered
+                  {activeIsGeneral
+                    ? "3. Phone, number, and text inputs are checked as entered"
+                    : "3. Answers are checked as they're entered"}
                 </p>
                 <p className="checklist-row-desc">
-                  Sensible limits on age, farm size and yield, and valid phone format constraints.
+                  {activeIsGeneral
+                    ? "Digit checks on phone numbers, min/max limits on numeric questions, and email validation rules."
+                    : "Sensible limits on age, farm size and yield, and valid phone format constraints."}
                 </p>
               </div>
               <span

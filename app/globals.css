@@ -6585,6 +6585,7 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
 
 .fcx-form { display: grid; gap: 18px; }
 .fcx-fields-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: end; }
+.fcx-fields-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 16px; align-items: end; }
 .fcx-field { display: grid; gap: 7px; min-width: 0; }
 .fcx-field > label, .fcx-label { font-size: 13px; font-weight: 600; color: var(--color-text); }
 .fcx-label-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 22px; }
@@ -6599,6 +6600,8 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
 .fcx-divider::before, .fcx-divider::after { content: ""; flex: 1; height: 1px; background: var(--color-border); }
 
 .fcx-upload-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; align-items: stretch; }
+.fcx-upload-row.is-single { grid-template-columns: 1fr; }
+.fcx-advanced-note { font-size: 12.5px; color: var(--color-text-muted); }
 .fcx-drop { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 6px; border-radius: 12px; padding: 26px 18px; min-height: 192px; cursor: pointer; transition: border-color .15s, background .15s; }
 .fcx-drop:focus-visible { outline: 3px solid rgba(32, 101, 66, 0.35); outline-offset: 2px; }
 .fcx-drop-main { border: 1.5px dashed #74B694; background: #F0FAF4; }

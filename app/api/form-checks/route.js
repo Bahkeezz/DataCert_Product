@@ -60,8 +60,15 @@ export async function POST(request) {
     const formData = await request.formData();
     const formFile = formData.get("formFile");
     const rosterFile = formData.get("rosterFile");
+    const formPurpose =
+      String(formData.get("formPurpose") || "field_survey").trim() === "general_form"
+        ? "general_form"
+        : "field_survey";
     const platform = String(formData.get("platform") || "kobotoolbox").trim();
-    const agentType = String(formData.get("agentType") || "both").trim();
+    const agentType =
+      formPurpose === "general_form"
+        ? "both"
+        : String(formData.get("agentType") || "both").trim();
     const formNameInput = String(formData.get("formName") || "").trim();
     if (!formNameInput) {
       return NextResponse.json(
@@ -84,11 +91,12 @@ export async function POST(request) {
       return formFileError;
     }
 
-    const rosterFileError = validateUploadedFile(
-      rosterFile,
-      "Agent roster file",
-      { required: false }
-    );
+    const rosterFileError =
+      formPurpose === "general_form"
+        ? null
+        : validateUploadedFile(rosterFile, "Agent roster file", {
+            required: false,
+          });
     if (rosterFileError) {
       return rosterFileError;
     }
@@ -98,6 +106,7 @@ export async function POST(request) {
 
     let rosterRows = null;
     if (
+      formPurpose === "field_survey" &&
       rosterFile &&
       typeof rosterFile !== "string" &&
       typeof rosterFile.arrayBuffer === "function" &&
@@ -118,6 +127,7 @@ export async function POST(request) {
     const audit = auditDraftForm({
       parsedForm,
       formName: resolvedName,
+      formPurpose,
       platform,
       agentType,
       rosterRows,
