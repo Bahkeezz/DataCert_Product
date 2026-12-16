@@ -1801,12 +1801,17 @@ export default function UploadWorkspace({ initialRunId = "" }) {
                           placeholder={
                             sourcePlatform === "google_sheets"
                               ? "https://docs.google.com/spreadsheets/d/..."
-                              : "https://sheet.zoho.com/... or https://forms.zoho.com/..."
+                              : "https://sheet.zoho.com/... or https://workdrive.zohopublic.com/..."
                           }
                           autoComplete="off"
                           value={liveUrl}
                           onChange={(e) => setLiveUrl(e.target.value)}
                         />
+                        <p className="field-hint" style={{ marginTop: "6px" }}>
+                          {sourcePlatform === "google_sheets"
+                            ? "Set Share to 'Anyone with the link can view' in Google Sheets, then paste the link."
+                            : "In Zoho Sheet or WorkDrive, set Share access so anyone on the internet can view it, then paste the link."}
+                        </p>
                       </div>
                     </div>
 
