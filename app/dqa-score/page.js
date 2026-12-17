@@ -135,8 +135,10 @@ export default function DqaScoreDashboardPage() {
 
   const [activeSubTab, setActiveSubTab] = useState("overview");
   const [selectedAgentId, setSelectedAgentId] = useState(null);
+  const [flaggedStatusFilter, setFlaggedStatusFilter] = useState("all"); // "all" | "flagged" | "review"
   const [flaggedSearch, setFlaggedSearch] = useState("");
   const [flaggedPage, setFlaggedPage] = useState(1);
+  const [selectedReviewIds, setSelectedReviewIds] = useState([]);
 
   // Field behaviour map + synchronized location/status/agent filters
   const [fbCountryFilter, setFbCountryFilter] = useState("all");
@@ -156,8 +158,9 @@ export default function DqaScoreDashboardPage() {
   const [resolvedGeoData, setResolvedGeoData] = useState({ points: [], loadedGeos: {} });
 
   // Manual Clear (Overlook) state
-  const [clearTarget, setClearTarget] = useState(null); // { mode: "agent" | "row", agentId, rowId? }
+  const [clearTarget, setClearTarget] = useState(null); // { mode: "agent" | "batch_review" | "row", agentId?, agentIds?, rowId?, label?, isHighRisk? }
   const [clearReason, setClearReason] = useState("");
+  const [integrityConfirmed, setIntegrityConfirmed] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
 
   const [clearedPage, setClearedPage] = useState(1);
@@ -531,7 +534,8 @@ export default function DqaScoreDashboardPage() {
           ag.clearance_category === "cleared_exception" || resolvedCount > 0;
         return {
           ...ag,
-          status_label: isException ? "Passed (approved by you)" : "Passed",
+          is_exception: isException,
+          status_label: isException ? "Passed (Exception)" : "Passed (Clean)",
         };
       });
   }, [agents, hasMappedAgents, flaggedAgentGroups, flaggedRows, greenThreshold]);
@@ -541,14 +545,27 @@ export default function DqaScoreDashboardPage() {
     return Array.isArray(raw) ? raw : [];
   }, [activeRun]);
 
+  const flaggedStatusCounts = useMemo(() => {
+    let review = 0;
+    let flagged = 0;
+    for (const g of flaggedAgentGroups) {
+      if (g.score_pct !== null && g.score_pct >= 80) review += 1;
+      else flagged += 1;
+    }
+    return { all: flaggedAgentGroups.length, review, flagged };
+  }, [flaggedAgentGroups]);
+
   const filteredFlaggedGroups = useMemo(() => {
     const q = flaggedSearch.trim().toLowerCase();
-    if (!q) return flaggedAgentGroups;
     return flaggedAgentGroups.filter((g) => {
+      const isReview = g.score_pct !== null && g.score_pct >= 80;
+      if (flaggedStatusFilter === "review" && !isReview) return false;
+      if (flaggedStatusFilter === "flagged" && isReview) return false;
+      if (!q) return true;
       const hay = `${g.agent_name || ""} ${g.agent_contact || ""} ${g.agent_id || ""} ${g.dimensions_list.join(" ")}`.toLowerCase();
       return hay.includes(q);
     });
-  }, [flaggedAgentGroups, flaggedSearch]);
+  }, [flaggedAgentGroups, flaggedStatusFilter, flaggedSearch]);
 
   const totalFlaggedPages = Math.max(
     1,
@@ -608,6 +625,10 @@ export default function DqaScoreDashboardPage() {
   async function handleManualClearSubmit(event) {
     event.preventDefault();
     if (!clearTarget) return;
+    if (clearTarget.isHighRisk && !integrityConfirmed) {
+      setErrorMessage("Confirm you reviewed these high-risk flags before passing.");
+      return;
+    }
     setErrorMessage("");
     setFeedbackMsg("");
 
@@ -621,6 +642,8 @@ export default function DqaScoreDashboardPage() {
           runId: activeRun.id,
           rowId: clearTarget.mode === "row" ? clearTarget.rowId : undefined,
           agentId: clearTarget.mode === "agent" ? clearTarget.agentId : undefined,
+          agentIds:
+            clearTarget.mode === "batch_review" ? clearTarget.agentIds : undefined,
           reason: clearReason,
         }),
       });
@@ -633,18 +656,117 @@ export default function DqaScoreDashboardPage() {
       setActiveRun(data.activeRun);
       setDimensions(data.dimensions || []);
       setFlaggedRows(data.flaggedRows || []);
+      if (clearTarget.mode === "batch_review") {
+        setSelectedReviewIds([]);
+      } else if (clearTarget.mode === "agent") {
+        setSelectedReviewIds((prev) =>
+          prev.filter((id) => id !== clearTarget.agentId)
+        );
+      }
       setClearTarget(null);
       setClearReason("");
+      setIntegrityConfirmed(false);
       setFeedbackMsg(
-        clearTarget.mode === "agent"
-          ? `All issues for ${clearTarget.agentId} marked as OK. Scores updated.`
-          : "Row marked as OK. Scores updated."
+        clearTarget.mode === "batch_review"
+          ? `${clearTarget.agentIds?.length || 0} Review agent(s) marked as OK. Scores updated.`
+          : clearTarget.mode === "agent"
+            ? `All issues for ${clearTarget.label || clearTarget.agentId} marked as OK. Scores updated.`
+            : "Row marked as OK. Scores updated."
       );
     } catch {
       setErrorMessage("We couldn't reach DataCert. Check your internet connection and try again.");
     } finally {
       setIsBusy(false);
     }
+  }
+
+  function openClearTarget(target) {
+    setErrorMessage("");
+    setClearTarget(target);
+    setClearReason("");
+    setIntegrityConfirmed(false);
+  }
+
+  function renderManualClearForm(className = "replace-box no-print") {
+    if (!clearTarget) return null;
+    const PRESET_REASONS = [
+      "Minor gap verified by phone with respondent",
+      "Within acceptable field tolerance (non-critical)",
+      "Confirmed clean / corrected in master dataset",
+    ];
+    return (
+      <form
+        onSubmit={handleManualClearSubmit}
+        className={className}
+        style={{ marginBottom: "16px" }}
+      >
+        <div className="field-label-row">
+          <span className="field-label">
+            {clearTarget.mode === "batch_review"
+              ? `Mark ${clearTarget.agentIds?.length || 0} selected Review agent(s) as OK`
+              : clearTarget.mode === "agent"
+                ? `Mark all issues for ${clearTarget.label || clearTarget.agentId} as OK`
+                : "Mark this row as OK"}
+          </span>
+          <button
+            type="button"
+            className="link-inline-btn"
+            onClick={() => {
+              setClearTarget(null);
+              setClearReason("");
+              setIntegrityConfirmed(false);
+            }}
+          >
+            Cancel
+          </button>
+        </div>
+        {clearTarget.isHighRisk && (
+          <div className="warning-banner" style={{ marginBottom: "4px" }}>
+            <label className="fcx-check-inline" style={{ color: "#92400E" }}>
+              <input
+                type="checkbox"
+                checked={integrityConfirmed}
+                onChange={(e) => setIntegrityConfirmed(e.target.checked)}
+              />
+              <span>
+                High-risk alert (score under 80% or Integrity/GPS flag). Confirm you verified these rows before clearing.
+              </span>
+            </label>
+          </div>
+        )}
+        <div className="dqs-preset-chips" aria-label="Quick audit reason presets">
+          {PRESET_REASONS.map((preset) => (
+            <button
+              key={preset}
+              type="button"
+              className={`dqs-preset-chip ${clearReason === preset ? "is-active" : ""}`}
+              onClick={() => setClearReason(preset)}
+            >
+              {preset}
+            </button>
+          ))}
+        </div>
+        <input
+          type="text"
+          className="saas-input"
+          placeholder="Audit reason required (min 4 characters, e.g. Verified with respondent)"
+          value={clearReason}
+          onChange={(e) => setClearReason(e.target.value)}
+        />
+        <button
+          type="submit"
+          className="secondary-btn"
+          style={{ alignSelf: "flex-start" }}
+          disabled={
+            isBusy ||
+            clearReason.trim().length < 4 ||
+            (Boolean(clearTarget.isHighRisk) && !integrityConfirmed)
+          }
+        >
+          {isBusy ? "Saving..." : "Confirm & mark OK"}
+        </button>
+      </form>
+    );
   }
 
   async function handleSaveMinBenchmark(e) {
@@ -1990,39 +2112,7 @@ export default function DqaScoreDashboardPage() {
                 />
               </div>
 
-              {clearTarget?.mode === "row" && (
-                <form
-                  onSubmit={handleManualClearSubmit}
-                  className="manual-clear-box no-print"
-                  style={{ marginBottom: "14px" }}
-                >
-                  <div className="table-card-header">
-                    <strong>Mark row issue as OK</strong>
-                    <button
-                      type="button"
-                      className="neutral-btn"
-                      onClick={() => setClearTarget(null)}
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                  <input
-                    type="text"
-                    className="saas-input"
-                    placeholder="Reason for marking OK (optional)"
-                    value={clearReason}
-                    onChange={(e) => setClearReason(e.target.value)}
-                  />
-                  <button
-                    type="submit"
-                    className="secondary-btn"
-                    style={{ alignSelf: "flex-start" }}
-                    disabled={isBusy}
-                  >
-                    {isBusy ? "Saving..." : "Confirm"}
-                  </button>
-                </form>
-              )}
+              {clearTarget?.mode === "row" && renderManualClearForm("manual-clear-box no-print")}
 
               <div className="table-scroll-wrap">
                 <table className="audit-table">
@@ -2127,23 +2217,85 @@ export default function DqaScoreDashboardPage() {
                       Click View issues on any row to inspect details immediately
                     </span>
                   </div>
-                  <input
-                    type="search"
-                    className="saas-input dqs-search-input"
-                    aria-label="Search flagged list by name, phone number, or problem"
-                    placeholder="Search name, phone, or problem..."
-                    value={flaggedSearch}
-                    onChange={(e) => {
-                      setFlaggedSearch(e.target.value);
-                      setFlaggedPage(1);
-                    }}
-                  />
+                  <div className="dqs-flagged-controls">
+                    <div className="slicer-pills" role="group" aria-label="Filter flagged summary by status">
+                      {[
+                        ["all", `All (${flaggedStatusCounts.all})`],
+                        ["flagged", `Flagged (${flaggedStatusCounts.flagged})`],
+                        ["review", `Review (${flaggedStatusCounts.review})`],
+                      ].map(([val, label]) => (
+                        <button
+                          key={val}
+                          type="button"
+                          className={`slicer-pill ${flaggedStatusFilter === val ? "slicer-pill-active" : ""}`}
+                          onClick={() => {
+                            setFlaggedStatusFilter(val);
+                            setFlaggedPage(1);
+                          }}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                    <input
+                      type="search"
+                      className="saas-input dqs-search-input"
+                      aria-label="Search flagged list by name, phone number, or problem"
+                      placeholder="Search name, phone, or problem..."
+                      value={flaggedSearch}
+                      onChange={(e) => {
+                        setFlaggedSearch(e.target.value);
+                        setFlaggedPage(1);
+                      }}
+                    />
+                  </div>
                 </div>
+
+                {selectedReviewIds.length > 0 && (
+                  <div className="dqs-batch-bar no-print" role="region" aria-label="Batch review actions">
+                    <span>
+                      <strong>{selectedReviewIds.length}</strong> Review{" "}
+                      {selectedReviewIds.length === 1 ? "agent" : "agents"} selected
+                    </span>
+                    <div className="action-bar">
+                      <button
+                        type="button"
+                        className="neutral-btn"
+                        onClick={() => setSelectedReviewIds([])}
+                      >
+                        Clear selection
+                      </button>
+                      <button
+                        type="button"
+                        className="btn-primary-cta"
+                        style={{ width: "auto", minHeight: "34px", padding: "0 14px" }}
+                        onClick={() =>
+                          openClearTarget({
+                            mode: "batch_review",
+                            agentIds: selectedReviewIds,
+                            isHighRisk: false,
+                          })
+                        }
+                      >
+                        Mark selected as OK
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {!selectedAgentGroup &&
+                  (clearTarget?.mode === "batch_review" || clearTarget?.mode === "agent") &&
+                  renderManualClearForm()}
 
                 <div className="table-scroll-wrap">
                   <table className="audit-table">
                     <thead>
                       <tr>
+                        {flaggedStatusCounts.review > 0 && (
+                          <th scope="col" className="no-print" style={{ width: "36px" }}>
+                            <span className="sr-only">Select</span>
+                          </th>
+                        )}
                         <th scope="col">Name</th>
                         <th scope="col">Phone number</th>
                         <th scope="col">Rows</th>
@@ -2157,14 +2309,23 @@ export default function DqaScoreDashboardPage() {
                     <tbody>
                       {pagedFlaggedGroups.length === 0 ? (
                         <tr>
-                          <td colSpan={6} className="empty-table-cell">
-                            No flagged entries match "{flaggedSearch}".
+                          <td
+                            colSpan={flaggedStatusCounts.review > 0 ? 7 : 6}
+                            className="empty-table-cell"
+                          >
+                            No flagged entries match your filter.
                           </td>
                         </tr>
                       ) : (
                         pagedFlaggedGroups.map((grp) => {
                           const isSelected =
                             selectedAgentGroup?.agent_id === grp.agent_id;
+                          const isReviewTier =
+                            grp.score_pct !== null && grp.score_pct >= 80;
+                          const hasIntegrity = grp.open_flags.some(
+                            (f) => f.dimension_name === "integrity"
+                          );
+                          const isChecked = selectedReviewIds.includes(grp.agent_id);
                           return (
                             <tr
                               key={grp.agent_id}
@@ -2176,6 +2337,28 @@ export default function DqaScoreDashboardPage() {
                                 setSelectedAgentId(grp.agent_id);
                               }}
                             >
+                              {flaggedStatusCounts.review > 0 && (
+                                <td
+                                  className="no-print"
+                                  onClick={(e) => e.stopPropagation()}
+                                >
+                                  {isReviewTier ? (
+                                    <input
+                                      type="checkbox"
+                                      aria-label={`Select ${grp.agent_name || grp.agent_id} for batch approval`}
+                                      checked={isChecked}
+                                      onChange={(e) => {
+                                        const checked = e.target.checked;
+                                        setSelectedReviewIds((prev) =>
+                                          checked
+                                            ? [...prev, grp.agent_id]
+                                            : prev.filter((id) => id !== grp.agent_id)
+                                        );
+                                      }}
+                                    />
+                                  ) : null}
+                                </td>
+                              )}
                               <td>
                                 <div className="key-cell">
                                   {grp.agent_name || grp.agent_id}
@@ -2205,30 +2388,45 @@ export default function DqaScoreDashboardPage() {
                               <td>
                                 <span
                                   className={`gate-badge ${
-                                    grp.score_pct !== null && grp.score_pct >= 80
-                                      ? "gate-yellow"
-                                      : "gate-red"
+                                    isReviewTier ? "gate-yellow" : "gate-red"
                                   }`}
                                 >
-                                  {grp.score_pct !== null && grp.score_pct >= 80
-                                    ? "Review"
-                                    : "Flagged"}
+                                  {isReviewTier ? "Review" : "Flagged"}
                                 </span>
                               </td>
                               <td className="no-print">
-                                <button
-                                  type="button"
-                                  className={
-                                    isSelected ? "secondary-btn" : "neutral-btn"
-                                  }
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setClearTarget(null);
-                                    setSelectedAgentId(grp.agent_id);
-                                  }}
-                                >
-                                  {isSelected ? "Viewing" : "View issues"}
-                                </button>
+                                <div className="dqs-row-actions">
+                                  <button
+                                    type="button"
+                                    className={
+                                      isSelected ? "secondary-btn" : "neutral-btn"
+                                    }
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setClearTarget(null);
+                                      setSelectedAgentId(grp.agent_id);
+                                    }}
+                                  >
+                                    {isSelected ? "Viewing" : "View issues"}
+                                  </button>
+                                  {isReviewTier && (
+                                    <button
+                                      type="button"
+                                      className="neutral-btn"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        openClearTarget({
+                                          mode: "agent",
+                                          agentId: grp.agent_id,
+                                          label: grp.agent_name || grp.agent_id,
+                                          isHighRisk: hasIntegrity,
+                                        });
+                                      }}
+                                    >
+                                      Mark OK
+                                    </button>
+                                  )}
+                                </div>
                               </td>
                             </tr>
                           );
@@ -2392,11 +2590,20 @@ export default function DqaScoreDashboardPage() {
                         className="btn-primary-cta"
                         style={{ width: "auto" }}
                         onClick={() => {
-                          setClearTarget({
+                          const isFlagged =
+                            selectedAgentGroup.score_pct === null ||
+                            selectedAgentGroup.score_pct < 80;
+                          const hasIntegrity = selectedAgentGroup.open_flags.some(
+                            (f) => f.dimension_name === "integrity"
+                          );
+                          openClearTarget({
                             mode: "agent",
                             agentId: selectedAgentGroup.agent_id,
+                            label:
+                              selectedAgentGroup.agent_name ||
+                              selectedAgentGroup.agent_id,
+                            isHighRisk: isFlagged || hasIntegrity,
                           });
-                          setClearReason("");
                         }}
                       >
                         Mark all as OK
@@ -2441,49 +2648,7 @@ export default function DqaScoreDashboardPage() {
 
                     <div className="dqs-modal-body">
                       {/* Manual Clear Form (Whole group or Single Row) */}
-                      {clearTarget && (
-                        <form
-                          onSubmit={handleManualClearSubmit}
-                          className="replace-box no-print"
-                          style={{ marginBottom: "16px" }}
-                        >
-                          <div className="field-label-row">
-                            <span className="field-label">
-                              {clearTarget.mode === "agent"
-                                ? `Mark all issues for ${
-                                    selectedAgentGroup.agent_name ||
-                                    clearTarget.agentId
-                                  } as OK`
-                                : "Mark this row as OK"}
-                            </span>
-                            <button
-                              type="button"
-                              className="link-inline-btn"
-                              onClick={() => {
-                                setClearTarget(null);
-                                setClearReason("");
-                              }}
-                            >
-                              Cancel
-                            </button>
-                          </div>
-                          <input
-                            type="text"
-                            className="saas-input"
-                            placeholder="Why is this OK? (e.g. Confirmed by phone with the farmer)"
-                            value={clearReason}
-                            onChange={(e) => setClearReason(e.target.value)}
-                          />
-                          <button
-                            type="submit"
-                            className="secondary-btn"
-                            style={{ alignSelf: "flex-start" }}
-                            disabled={isBusy}
-                          >
-                            {isBusy ? "Saving…" : "Confirm"}
-                          </button>
-                        </form>
-                      )}
+                      {renderManualClearForm()}
 
                       {/* Dimension-Grouped Error Sections */}
                       <div className="dim-breakdown-stack">
@@ -2528,15 +2693,14 @@ export default function DqaScoreDashboardPage() {
                                           <button
                                             type="button"
                                             className="neutral-btn"
-                                            onClick={() => {
-                                              setClearTarget({
+                                            onClick={() =>
+                                              openClearTarget({
                                                 mode: "row",
-                                                agentId:
-                                                  selectedAgentGroup.agent_id,
+                                                agentId: selectedAgentGroup.agent_id,
                                                 rowId: item.id,
-                                              });
-                                              setClearReason("");
-                                            }}
+                                                isHighRisk: item.dimension_name === "integrity",
+                                              })
+                                            }
                                           >
                                             Mark as OK
                                           </button>
@@ -2629,7 +2793,7 @@ export default function DqaScoreDashboardPage() {
                           {Number(ag.score_pct).toFixed(1)}%
                         </td>
                         <td>
-                          <span className="gate-badge gate-green">
+                          <span className={`gate-badge ${ag.is_exception ? "gate-yellow" : "gate-green"}`}>
                             {ag.status_label}
                           </span>
                         </td>

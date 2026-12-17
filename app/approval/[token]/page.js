@@ -19,7 +19,7 @@ export default function DigitalApprovalPage() {
   const params = useParams();
   const token = String(params?.token || "");
 
-  const [stage, setStage] = useState("ops");
+  const [stage, setStage] = useState("finance");
   const [approval, setApproval] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
@@ -51,6 +51,9 @@ export default function DigitalApprovalPage() {
         }
         if (!cancelled) {
           setApproval(data.approval);
+          if (data.approval?.ops_status === "approved") {
+            setStage("finance");
+          }
         }
       } catch {
         if (!cancelled) {
@@ -143,7 +146,7 @@ export default function DigitalApprovalPage() {
 
       <div className="results-topbar no-print">
         <div>
-          <h1 className="page-heading">Agent payment approval</h1>
+          <h1 className="page-heading">Payment Clearance Summary</h1>
           <p className="page-tagline">
             {approval.project_name} · Quality score:{" "}
             {Number(approval.readiness_score).toFixed(1)}% ({approval.clean_rows}{" "}
@@ -151,68 +154,51 @@ export default function DigitalApprovalPage() {
           </p>
         </div>
 
-        <div className="clearance-tabs" role="tablist" aria-label="Approval stages">
-          <button
-            type="button"
-            role="tab"
-            aria-selected={stage === "ops"}
-            className={`clearance-tab ${stage === "ops" ? "clearance-tab-active" : ""}`}
-            onClick={() => setStage("ops")}
-          >
-            Operations
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={stage === "finance"}
-            className={`clearance-tab ${stage === "finance" ? "clearance-tab-active" : ""}`}
-            onClick={() => setStage("finance")}
-          >
-            Finance
-          </button>
-        </div>
+        {!opsApproved && (
+          <div className="clearance-tabs" role="tablist" aria-label="Approval stages">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={stage === "ops"}
+              className={`clearance-tab ${stage === "ops" ? "clearance-tab-active" : ""}`}
+              onClick={() => setStage("ops")}
+            >
+              Review
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={stage === "finance"}
+              className={`clearance-tab ${stage === "finance" ? "clearance-tab-active" : ""}`}
+              onClick={() => setStage("finance")}
+            >
+              Payment list
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* 3-Stage Chain Status Cards */}
-      <section className="approval-chain-grid" aria-label="Approval verification trail">
+      <section className="approval-chain-grid" aria-label="Approval verification summary">
         <div className="approval-stamp-card approval-stamp-done">
-          <span className="step-pill">Step 1 · M&amp;E</span>
+          <span className="step-pill">Approver</span>
           <strong className="stamp-name">{approval.me_approved_by}</strong>
           <span className="stamp-time tabular-nums">
             Approved {formatDateTime(approval.me_approved_at)}
           </span>
         </div>
 
-        <div
-          className={`approval-stamp-card ${
-            opsApproved ? "approval-stamp-done" : "approval-stamp-pending"
-          }`}
-        >
-          <span className="step-pill">Step 2 · Operations</span>
-          <strong className="stamp-name">
-            {opsApproved ? approval.ops_approved_by : "Waiting for approval"}
-          </strong>
-          <span className="stamp-time tabular-nums">
-            {opsApproved
-              ? `Approved ${formatDateTime(approval.ops_approved_at)}`
-              : "Check the list below, then approve"}
+        <div className="approval-stamp-card approval-stamp-done">
+          <span className="step-pill">Approved for Payment</span>
+          <strong className="stamp-name">{clearedAgents.length} agent(s)</strong>
+          <span className="stamp-time">
+            {clearedAgents.filter((a) => (a.resolved_count || 0) > 0).length} passed via exception
           </span>
         </div>
 
-        <div
-          className={`approval-stamp-card ${
-            opsApproved ? "approval-stamp-done" : ""
-          }`}
-        >
-          <span className="step-pill">Step 3 · Finance</span>
-          <strong className="stamp-name">
-            {opsApproved ? "Ready to pay" : "Not yet"}
-          </strong>
-          <span className="stamp-time">
-            {opsApproved
-              ? `${clearedAgents.length} agents approved`
-              : "Opens after Operations approves"}
-          </span>
+        <div className="approval-stamp-card">
+          <span className="step-pill">On Hold / Return to Field</span>
+          <strong className="stamp-name">{heldAgents.length} agent(s)</strong>
+          <span className="stamp-time">Excluded until field corrections</span>
         </div>
       </section>
 
@@ -284,15 +270,13 @@ export default function DigitalApprovalPage() {
             </section>
           )}
 
-          {/* Finance Print Bar (when unlocked) */}
+          {/* Print Bar (when approved) */}
           {stage === "finance" && opsApproved && (
             <div className="results-topbar no-print">
               <div>
-                <h2 className="section-heading">Finance Payment Authorization</h2>
+                <h2 className="section-heading">Payment Authorization Roster</h2>
                 <p className="page-tagline">
-                  Digitally verified by M&amp;E ({approval.me_approved_by}) and
-                  Operations ({approval.ops_approved_by}). No handwritten
-                  signatures needed.
+                  Prepared and verified by {approval.me_approved_by}. Ready to print or save as PDF.
                 </p>
               </div>
               <button

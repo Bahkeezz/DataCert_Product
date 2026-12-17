@@ -162,9 +162,12 @@ export async function POST(request) {
       runId,
       rowId,
       agentId,
+      agentIds,
       reason,
       approverName,
       operationsEmail,
+      recipientEmail,
+      note,
       passThreshold,
     } = body;
 
@@ -178,20 +181,21 @@ export async function POST(request) {
       return NextResponse.json({ error: "Invalid rowId." }, { status: 400 });
     }
 
-    if (action === "me_approve") {
+    if (action === "me_approve" || action === "send_payment_report") {
       const cleanName = String(approverName || "").trim();
-      const cleanOpsEmail = String(operationsEmail || "").trim();
+      const cleanRecipient = String(recipientEmail || operationsEmail || "").trim();
+      const cleanNote = String(note || "").trim();
       if (cleanName.length < 2) {
         return NextResponse.json(
-          { error: "Enter the M&E Officer's full name before approving." },
+          { error: "Enter the approver's name before sharing or saving." },
           { status: 400 }
         );
       }
-      if (cleanOpsEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanOpsEmail)) {
+      if (cleanRecipient && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanRecipient)) {
         return NextResponse.json(
           {
             error:
-              "Enter a valid Operations Lead email address or leave it blank.",
+              "Enter a valid recipient email address or leave it blank.",
           },
           { status: 400 }
         );
@@ -217,7 +221,7 @@ export async function POST(request) {
       }
 
       const flags = await sql`
-        SELECT agent_id, resolution_status
+        SELECT agent_id, dimension_name, error_message, resolution_status, resolution_note
         FROM flagged_rows
         WHERE run_id = ${runId}::uuid
       `;
@@ -233,27 +237,45 @@ export async function POST(request) {
 
       for (const ag of agents) {
         const agFlags = flags.filter((f) => f.agent_id === ag.agent_id);
-        const openCount = agFlags.filter((f) => f.resolution_status === "open").length;
-        const resolvedCount = agFlags.filter((f) => f.resolution_status !== "open").length;
+        const openFlags = agFlags.filter((f) => f.resolution_status === "open");
+        const resolvedFlags = agFlags.filter((f) => f.resolution_status !== "open");
+        const openCount = openFlags.length;
+        const resolvedCount = resolvedFlags.length;
         const scorePct = Number(ag.score_pct || 0);
         const isCleared = openCount === 0 && scorePct >= threshold;
+
+        const exceptionNotes = Array.from(
+          new Set(resolvedFlags.map((f) => f.resolution_note).filter(Boolean))
+        ).slice(0, 3);
+        const holdAreas = Array.from(
+          new Set(openFlags.map((f) => f.dimension_name).filter(Boolean))
+        );
+        const holdSummary = openFlags
+          .slice(0, 3)
+          .map((f) => f.error_message)
+          .filter(Boolean)
+          .join(" | ");
 
         const snapItem = {
           agent_id: ag.agent_id,
           agent_name: ag.agent_name || null,
+          agent_contact: ag.agent_contact || null,
           total_rows: Number(ag.total_rows || 0),
           clean_rows: Number(ag.clean_rows || 0),
           flagged_rows: openCount > 0 ? Number(ag.flagged_rows || openCount) : 0,
           open_issue_count: openCount,
           resolved_count: resolvedCount,
           score_pct: scorePct,
+          exception_notes: exceptionNotes,
+          hold_areas: holdAreas,
+          hold_summary: holdSummary,
           status_label: isCleared
             ? resolvedCount > 0
-              ? "Cleared with Exception"
-              : "Cleared"
+              ? "Passed (Exception)"
+              : "Passed (Clean)"
             : scorePct >= 80 && !ag.has_integrity_flag
-              ? "Pending Review"
-              : "Return to Field",
+              ? "Needs review"
+              : "Return to field",
         };
 
         if (isCleared) {
@@ -263,12 +285,9 @@ export async function POST(request) {
         }
       }
 
-      if (clearedSnapshot.length === 0) {
+      if (clearedSnapshot.length === 0 && heldSnapshot.length === 0) {
         return NextResponse.json(
-          {
-            error:
-              "At least one cleared agent is required before sending to Operations.",
-          },
+          { error: "No agent rows found to include in the payment clearance report." },
           { status: 400 }
         );
       }
@@ -283,6 +302,8 @@ export async function POST(request) {
             me_approved_by,
             me_approved_at,
             ops_status,
+            ops_approved_by,
+            ops_approved_at,
             cleared_agents_snapshot,
             held_agents_snapshot
           ) VALUES (
@@ -291,7 +312,9 @@ export async function POST(request) {
             'approved',
             ${cleanName},
             now(),
-            'pending',
+            'approved',
+            ${cleanName},
+            now(),
             ${JSON.stringify(clearedSnapshot)}::jsonb,
             ${JSON.stringify(heldSnapshot)}::jsonb
           )
@@ -313,7 +336,7 @@ export async function POST(request) {
       let emailSent = false;
       let emailError = null;
 
-      if (cleanOpsEmail) {
+      if (cleanRecipient) {
         const originHeader = request.headers.get("origin");
         let baseUrl = originHeader || process.env.NEXT_PUBLIC_APP_URL || "";
         if (!baseUrl) {
@@ -323,14 +346,15 @@ export async function POST(request) {
             baseUrl = "http://localhost:3000";
           }
         }
-        const approvalUrl = `${baseUrl.replace(/\/$/, "")}/approval/${shareToken}?stage=ops`;
+        const approvalUrl = `${baseUrl.replace(/\/$/, "")}/approval/${shareToken}?stage=finance`;
         const emailResult = await sendOperationsApprovalEmail({
-          to: cleanOpsEmail,
+          to: cleanRecipient,
           projectName: run.project_name,
           meName: cleanName,
           clearedCount: clearedSnapshot.length,
           heldCount: heldSnapshot.length,
           approvalUrl,
+          note: cleanNote,
         });
         emailSent = Boolean(emailResult?.sent);
         emailError = emailSent
@@ -339,11 +363,11 @@ export async function POST(request) {
       }
 
       const updatedPayload = await loadClearancePayload(runId, user.id);
-      const responseMessage = cleanOpsEmail
+      const responseMessage = cleanRecipient
         ? emailSent
-          ? `Approval saved and email sent to ${cleanOpsEmail}.`
-          : `Approved by ${cleanName}. Operations approval link generated, but email could not be sent (${emailError}).`
-        : `Approved by ${cleanName}. Operations approval link generated.`;
+          ? `Payment clearance report saved and sent to ${cleanRecipient}.`
+          : `Saved by ${cleanName}. Share link ready, but email could not be sent (${emailError}).`
+        : `Payment clearance summary saved by ${cleanName}. Share link ready.`;
 
       return NextResponse.json(
         {
@@ -387,6 +411,23 @@ export async function POST(request) {
             resolution_note = ${"Approved Exception: " + cleanReason}
           WHERE id = ${rowId}::uuid AND run_id = ${runId}::uuid
         `;
+      } else if (Array.isArray(agentIds) && agentIds.length > 0) {
+        const cleanIds = agentIds
+          .map((id) => String(id || "").trim())
+          .filter(Boolean)
+          .slice(0, 500);
+        if (cleanIds.length > 0) {
+          await sql`
+            UPDATE flagged_rows
+            SET
+              resolution_status = 'cleared',
+              payout_status = 'cleared',
+              resolution_note = ${"Approved Exception: " + cleanReason}
+            WHERE run_id = ${runId}::uuid
+              AND agent_id = ANY(${cleanIds}::text[])
+              AND resolution_status = 'open'
+          `;
+        }
       } else if (agentId) {
         await sql`
           UPDATE flagged_rows

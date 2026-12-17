@@ -13,25 +13,25 @@ import {
 } from "../../lib/report-utils";
 import { agentStatus } from "../../lib/agent-status";
 
-const STAGE_TABS = [
-  { key: "me_review", label: "M&E Officer" },
-  { key: "ops_status", label: "Operations Officer" },
-  { key: "finance_clearance", label: "Finance Approval" },
-];
-
 const STATUS_TABS = [
-  { key: "all", label: "All agents" },
-  { key: "cleared", label: "Ready to pay" },
+  { key: "all", label: "All" },
+  { key: "cleared", label: "Approved to pay" },
   { key: "pending_review", label: "Needs review" },
-  { key: "return_to_field", label: "Send back to field" },
+  { key: "return_to_field", label: "Return to field" },
 ];
 
 const CATEGORY_BADGES = {
-  cleared: { label: "Ready to pay", cls: "gate-green" },
-  cleared_exception: { label: "Ready (marked OK)", cls: "gate-green" },
+  cleared: { label: "Passed (Clean)", cls: "gate-green" },
+  cleared_exception: { label: "Passed (Exception)", cls: "gate-green" },
   pending_review: { label: "Needs review", cls: "gate-yellow" },
-  return_to_field: { label: "Send back to field", cls: "gate-red" },
+  return_to_field: { label: "Return to field", cls: "gate-red" },
 };
+
+const PRESET_REASONS = [
+  "Minor gap verified by phone with respondent",
+  "Within acceptable field tolerance (non-critical)",
+  "Confirmed clean / corrected in master dataset",
+];
 
 const LEGACY_REMOVED_CODES = new Set(["BACK_TO_BACK", "IMPOSSIBLE_TRAVEL"]);
 
@@ -62,6 +62,20 @@ function classifyTabAgent(agent, allFlags, thresholdPct) {
   const badgeKey =
     status === "ready" && resolvedCount > 0 ? "cleared_exception" : tabBucket;
 
+  const exceptionNotes = Array.from(
+    new Set(resolvedFlags.map((f) => f.resolution_note).filter(Boolean))
+  );
+  const holdAreas = Array.from(
+    new Set(
+      openFlags.map((f) => DIMENSION_LABELS[f.dimension_name] || f.dimension_name)
+    )
+  );
+  const holdSummary = openFlags
+    .slice(0, 3)
+    .map((f) => f.error_message)
+    .filter(Boolean)
+    .join(" | ");
+
   return {
     ...agent,
     open_issue_count: openCount,
@@ -70,6 +84,9 @@ function classifyTabAgent(agent, allFlags, thresholdPct) {
     tab_bucket: tabBucket,
     badge_key: badgeKey,
     is_cleared: tabBucket === "cleared",
+    exception_notes: exceptionNotes,
+    hold_areas: holdAreas,
+    hold_summary: holdSummary,
   };
 }
 
@@ -78,13 +95,10 @@ export default function ClearanceReportPage() {
   const [flaggedRows, setFlaggedRows] = useState([]);
   const [recentRuns, setRecentRuns] = useState([]);
   const [approval, setApproval] = useState(null);
-  const [migrationPending, setMigrationPending] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
 
-  const [stageTab, setStageTab] = useState("me_review"); // "me_review" | "ops_status" | "finance_clearance"
   const [statusFilter, setStatusFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
-
 
   const [selectedAgentForReport, setSelectedAgentForReport] = useState(null);
   const [returnTab, setReturnTab] = useState("overview");
@@ -97,16 +111,16 @@ export default function ClearanceReportPage() {
   const replaceInputRef = useRef(null);
 
   // Manual Clear (Overlook) state (row or whole agent)
-  const [clearTarget, setClearTarget] = useState(null); // { mode: "agent" | "row", agentId, rowId? }
+  const [clearTarget, setClearTarget] = useState(null);
   const [clearReason, setClearReason] = useState("");
+  const [integrityConfirmed, setIntegrityConfirmed] = useState(false);
 
-  // Stage 1 M&E Approval state
-  const [meApproverName, setMeApproverName] = useState("");
-  const [operationsEmail, setOperationsEmail] = useState("");
+  // Single-Approver Payment Clearance Share state
+  const [approverName, setApproverName] = useState("");
+  const [recipientEmail, setRecipientEmail] = useState("");
+  const [recipientNote, setRecipientNote] = useState("");
   const [copiedKey, setCopiedKey] = useState("");
-  const [knownName, setKnownName] = useState("");
   const [sendOpen, setSendOpen] = useState(false);
-  const [historyOpen, setHistoryOpen] = useState(false);
   const sendDialogRef = useRef(null);
 
   const [feedbackMsg, setFeedbackMsg] = useState("");
@@ -131,13 +145,11 @@ export default function ClearanceReportPage() {
       setFlaggedRows(data.flaggedRows || []);
       setRecentRuns(data.recentRuns || []);
       setApproval(data.approval || null);
-      setMigrationPending(Boolean(data.migrationPending));
     } finally {
       setIsLoading(false);
     }
   }
 
-  // Pass mark is chosen at upload and saved with the check
   const passThreshold =
     Number(activeRun?.column_mapping?.pass_mark) === 98 ? 98 : 95;
 
@@ -150,20 +162,18 @@ export default function ClearanceReportPage() {
     if (tabParam) setReturnTab(tabParam);
     loadClearance(rId);
 
-    // Ops email is remembered on this device; the M&E name comes from the account
     try {
       const savedEmail = window.localStorage.getItem("datacert.opsEmail");
-      if (savedEmail) setOperationsEmail(savedEmail);
+      if (savedEmail) setRecipientEmail(savedEmail);
     } catch {
       /* storage unavailable */
     }
     fetch("/api/auth/me", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
-        const name = String(d?.user?.name || "").trim();
+        const name = String(d?.user?.name || d?.user?.email || "").trim();
         if (name.length >= 2) {
-          setKnownName(name);
-          setMeApproverName(name);
+          setApproverName(name);
         }
       })
       .catch(() => {});
@@ -176,15 +186,15 @@ export default function ClearanceReportPage() {
     if (!sendOpen && d.open) d.close();
   }, [sendOpen]);
 
-  // Open the issue list, "Mark as OK" or "Upload corrected file" panel for one agent
-  function openAgentPanel(kind, agentId) {
+  function openAgentPanel(kind, agentId, meta = {}) {
     setShowClearedPrintSheet(false);
     if (kind === "report") {
       setSelectedAgentForReport(agentId);
     } else if (kind === "clear") {
       setReplaceAgentId("");
-      setClearTarget({ mode: "agent", agentId });
+      setClearTarget({ mode: "agent", agentId, ...meta });
       setClearReason("");
+      setIntegrityConfirmed(false);
     } else if (kind === "replace") {
       setClearTarget(null);
       setReplaceAgentId(agentId);
@@ -219,8 +229,8 @@ export default function ClearanceReportPage() {
 
   function downloadClearedCsv() {
     downloadCsv(
-      `ready-to-pay-${runSlug()}.csv`,
-      ["Agent ID", "Agent Name", "Phone / Email", "Rows passed", "Total rows", "Score (%)", "Status"],
+      `approved-to-pay-${runSlug()}.csv`,
+      ["Agent ID", "Name", "Phone / Contact", "Rows passed", "Total rows", "Score (%)", "Status", "Exception Reason"],
       classifiedAgents
         .filter((a) => a.is_cleared)
         .map((ag) => [
@@ -230,26 +240,30 @@ export default function ClearanceReportPage() {
           ag.clean_rows,
           ag.total_rows,
           Number(ag.score_pct).toFixed(1),
-          CATEGORY_BADGES[ag.badge_key]?.label || "Ready to pay",
+          CATEGORY_BADGES[ag.badge_key]?.label || "Passed (Clean)",
+          ag.exception_notes?.join("; ") || "",
         ])
     );
   }
 
-  function downloadAllAgentsCsv(list = classifiedAgents) {
-    const suffix = statusFilter === "all" ? "" : `-${statusFilter.replace(/_/g, "-")}`;
+  function downloadHeldCsv() {
     downloadCsv(
-      `agents${suffix}-${runSlug()}.csv`,
-      ["Agent ID", "Agent Name", "Phone / Email", "Rows passed", "Total rows", "Score (%)", "Open issues", "Status"],
-      list.map((ag) => [
-        ag.agent_id,
-        ag.agent_name || "Unlisted",
-        ag.agent_contact || "",
-        ag.clean_rows,
-        ag.total_rows,
-        Number(ag.score_pct).toFixed(1),
-        ag.open_issue_count,
-        CATEGORY_BADGES[ag.badge_key]?.label || "",
-      ])
+      `return-to-field-${runSlug()}.csv`,
+      ["Agent ID", "Name", "Phone / Contact", "Rows passed", "Total rows", "Score (%)", "Status", "Open issues", "Problem areas", "Issues to fix"],
+      classifiedAgents
+        .filter((a) => !a.is_cleared)
+        .map((ag) => [
+          ag.agent_id,
+          ag.agent_name || "Unlisted",
+          ag.agent_contact || "",
+          ag.clean_rows,
+          ag.total_rows,
+          Number(ag.score_pct).toFixed(1),
+          CATEGORY_BADGES[ag.badge_key]?.label || "Return to field",
+          ag.open_issue_count,
+          ag.hold_areas?.join(", ") || "",
+          ag.hold_summary || "",
+        ])
     );
   }
 
@@ -260,9 +274,7 @@ export default function ClearanceReportPage() {
     setWarningMsg("");
 
     if (!replaceFile) {
-      setErrorMessage(
-        "Choose the agent's corrected CSV or Excel file first."
-      );
+      setErrorMessage("Choose the corrected CSV or Excel file first.");
       return;
     }
 
@@ -277,7 +289,9 @@ export default function ClearanceReportPage() {
       const res = await fetch("/api/clearance", { method: "POST", body: fd });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMessage(data.error || "We couldn't accept that file. Check it has the same columns as the original.");
+        setErrorMessage(
+          data.error || "We couldn't accept that file. Check it has the same columns as the original."
+        );
         return;
       }
 
@@ -285,7 +299,7 @@ export default function ClearanceReportPage() {
       setFlaggedRows(data.flaggedRows || []);
       setRecentRuns(data.recentRuns || []);
       setApproval(data.approval || null);
-      setFeedbackMsg(data.message || "Corrected data accepted. The old rows are saved in the archive.");
+      setFeedbackMsg(data.message || "Corrected data accepted. Old rows are archived.");
       setReplaceAgentId("");
       setReplaceFile(null);
     } catch {
@@ -298,6 +312,10 @@ export default function ClearanceReportPage() {
   async function handleManualClearSubmit(event) {
     event.preventDefault();
     if (!clearTarget) return;
+    if (clearTarget.isHighRisk && !integrityConfirmed) {
+      setErrorMessage("Confirm you verified these flagged rows before passing.");
+      return;
+    }
     setErrorMessage("");
     setFeedbackMsg("");
     setWarningMsg("");
@@ -326,11 +344,12 @@ export default function ClearanceReportPage() {
       setApproval(data.approval || null);
       setFeedbackMsg(
         clearTarget.mode === "agent"
-          ? `All issues for ${clearTarget.agentId} marked as OK.`
+          ? `All issues for ${clearTarget.label || clearTarget.agentId} marked as OK.`
           : "Row marked as OK. Scores updated."
       );
       setClearTarget(null);
       setClearReason("");
+      setIntegrityConfirmed(false);
     } catch {
       setErrorMessage("We couldn't reach DataCert. Check your internet connection and try again.");
     } finally {
@@ -338,15 +357,15 @@ export default function ClearanceReportPage() {
     }
   }
 
-  async function handleMeApprove(event, { copyLink = false } = {}) {
+  async function handleShareReport(event, { copyLink = false } = {}) {
     event?.preventDefault();
     setErrorMessage("");
     setFeedbackMsg("");
     setWarningMsg("");
 
-    const trimmedEmail = copyLink ? "" : operationsEmail.trim();
-    if (meApproverName.trim().length < 2) {
-      setErrorMessage("Enter your name so the Operations Officer knows who approved this.");
+    const trimmedEmail = copyLink ? "" : recipientEmail.trim();
+    if (approverName.trim().length < 2) {
+      setErrorMessage("Enter the approver name before sharing or saving.");
       return;
     }
     if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
@@ -360,16 +379,17 @@ export default function ClearanceReportPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          action: "me_approve",
+          action: "send_payment_report",
           runId: activeRun.id,
-          approverName: meApproverName.trim(),
-          operationsEmail: trimmedEmail || undefined,
+          approverName: approverName.trim(),
+          recipientEmail: trimmedEmail || undefined,
+          note: recipientNote.trim() || undefined,
           passThreshold,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
-        setErrorMessage(data.error || "We couldn't save your approval. Try again.");
+        setErrorMessage(data.error || "We couldn't save that payment report. Try again.");
         return;
       }
       setApproval(data.approval || null);
@@ -382,19 +402,18 @@ export default function ClearanceReportPage() {
         }
       }
       const link = data.approval?.share_token
-        ? `${window.location.origin}/approval/${data.approval.share_token}?stage=ops`
+        ? `${window.location.origin}/approval/${data.approval.share_token}?stage=finance`
         : "";
       if (copyLink) {
-        if (link) copyText("opsLink2", link);
-        setFeedbackMsg("Approved. Link copied. Paste it to your Operations Officer.");
+        if (link) copyText("shareLink", link);
+        setFeedbackMsg("Payment clearance report link copied to clipboard.");
       } else if (data.emailSent) {
-        setFeedbackMsg(`Sent to ${trimmedEmail}.`);
+        setFeedbackMsg(`Payment clearance report emailed to ${trimmedEmail}.`);
       } else {
         setWarningMsg(
-          `Approved, but we couldn't email ${trimmedEmail}. Copy the link below and send it yourself.`
+          `Saved report, but email could not be delivered to ${trimmedEmail}. Copy the share link or download Excel/PDF instead.`
         );
       }
-      setStageTab("ops_status");
     } catch {
       setErrorMessage("We couldn't reach DataCert. Check your internet connection and try again.");
     } finally {
@@ -425,11 +444,17 @@ export default function ClearanceReportPage() {
     const counts = {
       all: classifiedAgents.length,
       cleared: 0,
+      cleared_clean: 0,
+      cleared_exception: 0,
       pending_review: 0,
       return_to_field: 0,
     };
     for (const ag of classifiedAgents) {
       counts[ag.tab_bucket] += 1;
+      if (ag.is_cleared) {
+        if (ag.resolved_count > 0) counts.cleared_exception += 1;
+        else counts.cleared_clean += 1;
+      }
     }
     return counts;
   }, [classifiedAgents]);
@@ -451,7 +476,7 @@ export default function ClearanceReportPage() {
     return (
       <main id="main-content" className="workspace-stack" tabIndex={-1}>
         <section className="saas-card">
-          <p className="page-tagline">Loading payment approvals…</p>
+          <p className="page-tagline">Loading payment clearance...</p>
         </section>
       </main>
     );
@@ -462,9 +487,7 @@ export default function ClearanceReportPage() {
       <main id="main-content" className="workspace-stack" tabIndex={-1}>
         <section className="saas-card empty-state-box">
           <h1 className="page-heading">Approve Payments</h1>
-          <p className="page-tagline">
-            No checks yet.
-          </p>
+          <p className="page-tagline">No checks yet.</p>
           <Link href="/check-data" className="btn-primary-cta" style={{ maxWidth: "240px" }}>
             Check data
           </Link>
@@ -480,7 +503,7 @@ export default function ClearanceReportPage() {
           <div>
             <h1 className="page-heading">Approve Payments</h1>
             <p className="page-tagline">
-              {activeRun.project_name} | Score:{" "}
+              {activeRun.project_name} · Score:{" "}
               {Number(activeRun.readiness_score).toFixed(1)}%
             </p>
           </div>
@@ -507,25 +530,23 @@ export default function ClearanceReportPage() {
             (agent ID, name or phone). This check was set up as{" "}
             <strong>
               {activeRun.check_purpose === "general_dataset"
-                ? "analysis only"
+                ? "pre-analysis"
                 : "farmers only"}
             </strong>
-            , so there are no agents to pay. If that's wrong, change your
-            column matches and run the check again.
+            . If that's wrong, update your column matches and run the check again.
           </p>
           <div className="action-bar">
             <Link href={`/dqa-score?runId=${activeRun.id}`} className="secondary-btn">
               View quality score
             </Link>
-            <Link href="/check-data?editDraft=1" className="neutral-btn">
-              Change column matches
+            <Link href={`/check-data?runId=${activeRun.id}`} className="neutral-btn">
+              Change settings
             </Link>
           </div>
         </section>
       </main>
     );
   }
-
 
   const selectedReportRows = selectedAgentForReport
     ? flaggedRows.filter((f) => f.agent_id === selectedAgentForReport)
@@ -538,42 +559,11 @@ export default function ClearanceReportPage() {
   );
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
-  const opsUrl = approval
-    ? `${origin}/approval/${approval.share_token}?stage=ops`
-    : "";
-  const financeUrl = approval
+  const shareUrl = approval
     ? `${origin}/approval/${approval.share_token}?stage=finance`
     : "";
 
-  const snapshotCleared = Array.isArray(approval?.cleared_agents_snapshot)
-    ? approval.cleared_agents_snapshot
-    : [];
-  const snapshotHeld = Array.isArray(approval?.held_agents_snapshot)
-    ? approval.held_agents_snapshot
-    : [];
-  const opsApproved = approval?.ops_status === "approved";
-
-  const opsMessage = approval
-    ? `Hi,\n\n${approval.me_approved_by} (M&E Officer) has approved ${snapshotCleared.length} of ${tabCounts.all} field agents for payment on "${activeRun.project_name}" (quality score: ${Number(activeRun.readiness_score).toFixed(1)}%).\n\nPlease review and approve here:\n${opsUrl}`
-    : "";
-
-  const stageDone = {
-    me_review: approval?.me_status === "approved",
-    ops_status: opsApproved,
-    finance_clearance: false,
-  };
-  const historyItems = [
-    approval?.me_approved_by && {
-      role: "M&E Officer",
-      name: approval.me_approved_by,
-      at: approval.me_approved_at,
-    },
-    opsApproved && {
-      role: "Operations Officer",
-      name: approval.ops_approved_by,
-      at: approval.ops_approved_at,
-    },
-  ].filter(Boolean);
+  const heldTotal = tabCounts.pending_review + tabCounts.return_to_field;
 
   return (
     <main id="main-content" className="workspace-stack" tabIndex={-1}>
@@ -585,7 +575,9 @@ export default function ClearanceReportPage() {
           >
             &lt;- Back to Quality Score
           </Link>
-          <h1 className="page-heading">Approve Payments</h1>
+          <div>
+            <h1 className="page-heading">Approve Payments</h1>
+          </div>
         </div>
 
         <div className="action-bar">
@@ -618,68 +610,106 @@ export default function ClearanceReportPage() {
         </div>
       </div>
 
-      {/* Approval stages: one compact row */}
-      <nav className="stage-chips no-print" aria-label="Approval stages">
-        <ol className="stage-chip-list">
-          {STAGE_TABS.map((t, i) => (
-            <li key={t.key} className="stage-chip-item">
-              {i > 0 && (
-                <span className="stage-chip-sep" aria-hidden="true">
-                  →
-                </span>
-              )}
-              <button
-                type="button"
-                className={`stage-chip ${stageTab === t.key ? "stage-chip-current" : ""} ${
-                  stageDone[t.key] ? "stage-chip-done" : ""
-                }`}
-                aria-current={stageTab === t.key ? "step" : undefined}
-                onClick={() => setStageTab(t.key)}
-              >
-                <span className="stage-chip-dot" aria-hidden="true">
-                  {stageDone[t.key] ? "✓" : ""}
-                </span>
-                {t.label}
-                {stageDone[t.key] && <span className="sr-only"> (approved)</span>}
-              </button>
-            </li>
-          ))}
-        </ol>
+      {/* Summary KPI cards + Instant Export / Share bar */}
+      <section className="clr-summary-grid no-print" aria-label="Payment clearance summary">
+        <div className="clr-stat-card clr-stat-green">
+          <span className="clr-stat-label">Approved for payment</span>
+          <strong className="clr-stat-value tabular-nums">
+            {tabCounts.cleared} <span className="clr-stat-of">of {tabCounts.all}</span>
+          </strong>
+          <span className="clr-stat-sub tabular-nums">
+            {tabCounts.cleared_clean} clean · {tabCounts.cleared_exception} exception
+          </span>
+        </div>
 
-        <div className="stage-history">
+        <div className="clr-stat-card clr-stat-warn">
+          <span className="clr-stat-label">On hold / Return to field</span>
+          <strong className="clr-stat-value tabular-nums">{heldTotal}</strong>
+          <span className="clr-stat-sub tabular-nums">
+            {tabCounts.pending_review} needs review · {tabCounts.return_to_field} return to field
+          </span>
+        </div>
+
+        <div className="clr-stat-card">
+          <span className="clr-stat-label">Pass mark</span>
+          <strong className="clr-stat-value tabular-nums">{passThreshold}%</strong>
+          <span className="clr-stat-sub">
+            Dataset score: {Number(activeRun.readiness_score).toFixed(1)}%
+          </span>
+        </div>
+
+        <div className="clr-stat-card">
+          <span className="clr-stat-label">Approver</span>
+          <strong className="clr-stat-value clr-stat-name">
+            {approverName || "Account user"}
+          </strong>
+          <span className="clr-stat-sub">
+            {approval?.me_approved_at
+              ? `Last shared ${formatDateTime(approval.me_approved_at)}`
+              : "Ready to export or email"}
+          </span>
+        </div>
+      </section>
+
+      <div className="clr-export-strip no-print">
+        <div className="clr-export-left">
+          <strong>Share or download payment list</strong>
+          <span>
+            Export Excel or PDF immediately, or email a summary link to Finance or a superior.
+          </span>
+        </div>
+        <div className="action-bar">
+          <a
+            href={`/api/clearance/${encodeURIComponent(activeRun.id)}/excel`}
+            className="secondary-btn"
+          >
+            Download Excel (.xlsx)
+          </a>
           <button
             type="button"
-            className="link-inline-btn"
-            aria-expanded={historyOpen}
-            onClick={() => setHistoryOpen((v) => !v)}
+            className="secondary-btn"
+            onClick={() => {
+              setSelectedAgentForReport(null);
+              setShowClearedPrintSheet(true);
+              setTimeout(() => window.print(), 150);
+            }}
           >
-            History
+            Print / Save PDF
           </button>
-          {historyOpen && (
-            <div className="stage-history-pop" role="region" aria-label="Approval history">
-              {historyItems.length === 0 ? (
-                <p className="stage-history-empty">No approvals yet.</p>
-              ) : (
-                <ul>
-                  {historyItems.map((h) => (
-                    <li key={h.role}>
-                      <strong>{h.role}</strong>
-                      <span>{h.name}</span>
-                      <span className="tabular-nums">{formatDateTime(h.at)}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
+          <button
+            type="button"
+            className="btn-primary-cta"
+            style={{ width: "auto" }}
+            disabled={isBusy}
+            onClick={() => {
+              setErrorMessage("");
+              setSendOpen(true);
+            }}
+          >
+            Email / Share report
+          </button>
         </div>
-      </nav>
+      </div>
 
-      {migrationPending && (
-        <div className="inline-error-alert no-print" role="status">
-          <div>
-            Payment approvals aren't switched on for this workspace yet. Ask
-            your administrator to finish setup, then refresh this page.
+      {shareUrl && (
+        <div className="clr-share-pill no-print">
+          <span>
+            Saved share link ready ({formatDateTime(approval.me_approved_at)}):
+          </span>
+          <div className="action-bar">
+            <button
+              type="button"
+              className="link-inline-btn"
+              onClick={() => copyText("shareLinkInline", shareUrl)}
+            >
+              {copiedKey === "shareLinkInline" ? "Copied!" : "Copy share link"}
+            </button>
+            <Link
+              href={`/approval/${approval.share_token}?stage=finance`}
+              className="link-inline-btn"
+            >
+              Open share page
+            </Link>
           </div>
         </div>
       )}
@@ -702,999 +732,754 @@ export default function ClearanceReportPage() {
         </div>
       )}
 
-      {/* M&E Officer view */}
-      {stageTab === "me_review" && (
-        <div className="workspace-stack">
-          <section className="saas-card roster-card no-print" aria-label="Agents">
-            <div className="slicer-row">
-              <span className="slicer-label" id="status-slicer-label">
-                Status
-              </span>
-              <div
-                className="slicer"
-                role="radiogroup"
-                aria-labelledby="status-slicer-label"
+      {/* Main Agent Roster */}
+      <section className="saas-card roster-card no-print" aria-label="Agents">
+        <div className="slicer-row">
+          <span className="slicer-label" id="status-slicer-label">
+            Status
+          </span>
+          <div
+            className="slicer"
+            role="radiogroup"
+            aria-labelledby="status-slicer-label"
+          >
+            {STATUS_TABS.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                role="radio"
+                aria-checked={statusFilter === t.key}
+                className={`slicer-option slicer-${t.key} ${
+                  statusFilter === t.key ? "slicer-option-active" : ""
+                }`}
+                onClick={() => setStatusFilter(t.key)}
               >
-                {STATUS_TABS.map((t) => (
-                  <button
-                    key={t.key}
-                    type="button"
-                    role="radio"
-                    aria-checked={statusFilter === t.key}
-                    className={`slicer-option slicer-${t.key} ${
-                      statusFilter === t.key ? "slicer-option-active" : ""
-                    }`}
-                    onClick={() => setStatusFilter(t.key)}
-                  >
-                    {t.key !== "all" && <span className="status-dot" aria-hidden="true" />}
-                    <span>{t.label}</span>
-                    <span className="slicer-count tabular-nums">{tabCounts[t.key]}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
+                {t.key !== "all" && <span className="status-dot" aria-hidden="true" />}
+                <span>{t.label}</span>
+                <span className="slicer-count tabular-nums">{tabCounts[t.key]}</span>
+              </button>
+            ))}
+          </div>
+        </div>
 
-            <div className="roster-toolbar">
-              <div className="roster-search">
-                <svg
-                  width="16"
-                  height="16"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  aria-hidden="true"
-                >
-                  <circle cx="11" cy="11" r="7" />
-                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
-                </svg>
-                <input
-                  type="search"
-                  aria-label="Search agents by name, ID, phone or email"
-                  className="saas-input"
-                  placeholder="Search name, ID, phone or email"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                />
-              </div>
-              <ExportMenu
-                items={[
-                  {
-                    label: "Print ready-to-pay list",
-                    icon: "print",
-                    disabled: tabCounts.cleared === 0,
-                    onSelect: () => {
-                      setSelectedAgentForReport(null);
-                      setShowClearedPrintSheet(true);
-                      setTimeout(() => window.print(), 150);
-                    },
-                  },
-                  {
-                    label: "Download ready-to-pay CSV",
-                    icon: "csv",
-                    disabled: tabCounts.cleared === 0,
-                    onSelect: () => downloadClearedCsv(),
-                  },
-                  {
-                    label:
-                      statusFilter === "all"
-                        ? "Download all agents CSV"
-                        : `Download "${STATUS_TABS.find((t) => t.key === statusFilter)?.label}" CSV`,
-                    icon: "csv",
-                    onSelect: () => downloadAllAgentsCsv(filteredAgents),
-                  },
-                ]}
-              />
-            </div>
+        <div className="roster-toolbar">
+          <div className="roster-search">
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="11" cy="11" r="7" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input
+              type="search"
+              aria-label="Search agents by name, ID, phone or email"
+              className="saas-input"
+              placeholder="Search name, ID, phone or email"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+          </div>
+          <ExportMenu
+            items={[
+              {
+                label: "Preview / print clearance report",
+                icon: "print",
+                onSelect: () => {
+                  setSelectedAgentForReport(null);
+                  setShowClearedPrintSheet((v) => !v);
+                },
+              },
+              {
+                label: "Download approved CSV",
+                icon: "csv",
+                disabled: tabCounts.cleared === 0,
+                onSelect: () => downloadClearedCsv(),
+              },
+              {
+                label: "Download held / return-to-field CSV",
+                icon: "csv",
+                disabled: heldTotal === 0,
+                onSelect: () => downloadHeldCsv(),
+              },
+            ]}
+          />
+        </div>
 
-            <div className="table-scroll-wrap">
-              <table className="audit-table roster-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Agent</th>
-                    <th scope="col" className="num-col">Rows passed</th>
-                    <th scope="col" className="num-col">Score</th>
-                    <th scope="col" className="num-col">Issues</th>
-                    <th scope="col">Status</th>
-                    <th scope="col" className="actions-col">
-                      <span className="sr-only">Actions</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredAgents.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="empty-table-cell">
-                        {searchQuery.trim()
-                          ? "No agents match your search."
-                          : "No agents in this group."}
+        <div className="table-scroll-wrap">
+          <table className="audit-table roster-table">
+            <thead>
+              <tr>
+                <th scope="col">Name</th>
+                <th scope="col" className="num-col">Rows passed</th>
+                <th scope="col" className="num-col">Score</th>
+                <th scope="col" className="num-col">Issues</th>
+                <th scope="col">Status</th>
+                <th scope="col">Reason / Notes</th>
+                <th scope="col" className="actions-col">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {filteredAgents.length === 0 ? (
+                <tr>
+                  <td colSpan={7} className="empty-table-cell">
+                    {searchQuery.trim()
+                      ? "No agents match your search."
+                      : "No agents in this group."}
+                  </td>
+                </tr>
+              ) : (
+                filteredAgents.map((ag) => {
+                  const badge = CATEGORY_BADGES[ag.badge_key];
+                  const isHighRisk =
+                    Number(ag.score_pct || 0) < 80 || ag.has_integrity_flag;
+                  return (
+                    <tr key={ag.agent_id}>
+                      <td>
+                        <span className="agent-id">
+                          {ag.agent_name || ag.agent_id}
+                        </span>
+                        <span className="agent-sub">
+                          {ag.agent_contact || "No phone mapped"}
+                        </span>
+                      </td>
+                      <td className="num-col tabular-nums">
+                        {ag.clean_rows} / {ag.total_rows}
+                      </td>
+                      <td className="num-col tabular-nums">
+                        <strong>{Number(ag.score_pct).toFixed(1)}%</strong>
+                      </td>
+                      <td className="num-col tabular-nums">
+                        {ag.open_issue_count > 0 ? (
+                          ag.open_issue_count
+                        ) : (
+                          <span className="muted-dash">0</span>
+                        )}
+                      </td>
+                      <td>
+                        <span className={`status-pill status-pill-${ag.tab_bucket}`}>
+                          <span className="status-dot" aria-hidden="true" />
+                          {badge.label}
+                        </span>
+                      </td>
+                      <td className="issue-cell">
+                        {ag.is_cleared
+                          ? ag.exception_notes?.[0] || "Clean"
+                          : ag.hold_areas?.join(", ") || `Below ${passThreshold}%`}
+                      </td>
+                      <td className="actions-col">
+                        <ExportMenu
+                          label="Actions"
+                          ariaLabel={`Actions for ${ag.agent_name || ag.agent_id}`}
+                          triggerIcon={null}
+                          triggerClassName="neutral-btn row-actions-btn"
+                          floating
+                          items={[
+                            {
+                              label: ag.open_issue_count > 0 ? "View issues" : "View details",
+                              icon: "eye",
+                              onSelect: () => openAgentPanel("report", ag.agent_id),
+                            },
+                            ...(!ag.is_cleared
+                              ? [
+                                  {
+                                    label: "Mark as OK",
+                                    icon: "check",
+                                    onSelect: () =>
+                                      openAgentPanel("clear", ag.agent_id, {
+                                        label: ag.agent_name || ag.agent_id,
+                                        isHighRisk,
+                                      }),
+                                  },
+                                  {
+                                    label: "Upload corrected file",
+                                    icon: "upload",
+                                    onSelect: () => openAgentPanel("replace", ag.agent_id),
+                                  },
+                                ]
+                              : []),
+                            ...(ag.open_issue_count > 0
+                              ? [
+                                  {
+                                    label:
+                                      copiedKey === `msg-${ag.agent_id}`
+                                        ? "Copied!"
+                                        : "Copy message for agent",
+                                    icon: "copy",
+                                    onSelect: () => copyAgentMessage(ag),
+                                  },
+                                ]
+                              : []),
+                          ]}
+                        />
                       </td>
                     </tr>
-                  ) : (
-                    filteredAgents.map((ag) => {
-                      const badge = CATEGORY_BADGES[ag.badge_key];
-                      return (
-                        <tr key={ag.agent_id}>
-                          <td>
-                            <span className="agent-id">{ag.agent_id}</span>
-                            <span className="agent-sub">
-                              {ag.agent_name || "Unlisted"}
-                              {ag.agent_contact ? ` · ${ag.agent_contact}` : ""}
-                            </span>
-                          </td>
-                          <td className="num-col tabular-nums">
-                            {ag.clean_rows} / {ag.total_rows}
-                          </td>
-                          <td className="num-col tabular-nums">
-                            <strong>{Number(ag.score_pct).toFixed(1)}%</strong>
-                          </td>
-                          <td className="num-col tabular-nums">
-                            {ag.open_issue_count > 0
-                              ? ag.open_issue_count
-                              : <span className="muted-dash">0</span>}
-                          </td>
-                          <td>
-                            <span className={`status-pill status-pill-${ag.tab_bucket}`}>
-                              <span className="status-dot" aria-hidden="true" />
-                              {badge.label}
-                            </span>
-                          </td>
-                          <td className="actions-col">
-                            <ExportMenu
-                              label="Actions"
-                              ariaLabel={`Actions for ${ag.agent_id}`}
-                              triggerIcon={null}
-                              triggerClassName="neutral-btn row-actions-btn"
-                              floating
-                              items={[
-                                {
-                                  label: ag.open_issue_count > 0 ? "View issues" : "View details",
-                                  icon: "eye",
-                                  onSelect: () => openAgentPanel("report", ag.agent_id),
-                                },
-                                ...(!ag.is_cleared
-                                  ? [
-                                      {
-                                        label: "Mark as OK",
-                                        icon: "check",
-                                        onSelect: () => openAgentPanel("clear", ag.agent_id),
-                                      },
-                                      {
-                                        label: "Upload corrected file",
-                                        icon: "upload",
-                                        onSelect: () => openAgentPanel("replace", ag.agent_id),
-                                      },
-                                    ]
-                                  : []),
-                                ...(ag.open_issue_count > 0
-                                  ? [
-                                      {
-                                        label:
-                                          copiedKey === `msg-${ag.agent_id}`
-                                            ? "Copied ✓"
-                                            : "Copy message for agent",
-                                        icon: "copy",
-                                        onSelect: () => copyAgentMessage(ag),
-                                      },
-                                    ]
-                                  : []),
-                              ]}
-                            />
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <div id="agent-panel" className="workspace-stack">
-          {/* Inline Manual Clear Modal/Form (row or agent-wide) */}
-          {clearTarget && (
-            <form
-              onSubmit={handleManualClearSubmit}
-              className="saas-card replace-box no-print"
-            >
-              <div className="field-label-row">
-                <span className="field-label">
-                  {clearTarget.mode === "agent"
-                    ? `Mark all issues for ${clearTarget.agentId} as OK`
-                    : `Mark this row as OK (${clearTarget.agentId})`}
-                </span>
-                <button
-                  type="button"
-                  className="link-inline-btn"
-                  onClick={() => {
-                    setClearTarget(null);
-                    setClearReason("");
-                  }}
-                >
-                  Cancel
-                </button>
-              </div>
-              <input
-                type="text"
-                className="saas-input"
-                placeholder="Why is this OK? (e.g. Supervisor confirmed the phone number)"
-                value={clearReason}
-                onChange={(e) => setClearReason(e.target.value)}
-              />
-              <button
-                type="submit"
-                className="secondary-btn"
-                style={{ alignSelf: "flex-start" }}
-                disabled={isBusy}
-              >
-                {isBusy ? "Saving…" : "Confirm"}
-              </button>
-            </form>
-          )}
-            {replaceAgentId && (
-              <form
-                onSubmit={(e) => handleArchiveReplace(e, replaceAgentId)}
-                className="saas-card replace-box no-print"
-              >
-                <div className="field-label-row">
-                  <span className="field-label">
-                    Archive &amp; Replace for {replaceAgentId}
-                  </span>
-                  <button
-                    type="button"
-                    className="link-inline-btn"
-                    onClick={() => {
-                      setReplaceAgentId("");
-                      setReplaceFile(null);
-                    }}
-                  >
-                    Cancel
-                  </button>
-                </div>
-
-                <div
-                  className={`dropzone dropzone-compact ${
-                    isDraggingReplace ? "dropzone-dragging" : ""
-                  } ${replaceFile ? "dropzone-active-file" : ""}`}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => replaceInputRef.current?.click()}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      replaceInputRef.current?.click();
-                    }
-                  }}
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setIsDraggingReplace(true);
-                  }}
-                  onDragLeave={() => setIsDraggingReplace(false)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setIsDraggingReplace(false);
-                    setReplaceFile(e.dataTransfer?.files?.[0] || null);
-                  }}
-                >
-                  <input
-                    ref={replaceInputRef}
-                    type="file"
-                    className="sr-only"
-                    accept=".csv,.xlsx"
-                    onChange={(e) => setReplaceFile(e.target.files?.[0] || null)}
-                  />
-                  <span className="dropzone-title">
-                    {replaceFile ? (
-                      replaceFile.name
-                    ) : (
-                      <>
-                        Drop corrected .csv or .xlsx file, or{" "}
-                        <span className="dropzone-browse">browse</span>
-                      </>
-                    )}
-                  </span>
-                </div>
-
-                <button
-                  type="submit"
-                  className="btn-primary-cta"
-                  style={{ width: "auto", alignSelf: "flex-start" }}
-                  disabled={isBusy}
-                >
-                  {isBusy
-                    ? "Checking the corrected file…"
-                    : "Check and replace old rows"}
-                </button>
-              </form>
-            )}
-          {/* Itemized Agent Error Report Sheet */}
-          {selectedAgentForReport && (
-            <section
-              className="printable-sheet"
-              aria-label="Agent Error Report Sheet"
-            >
-              <div className="print-only-header">
-                <img src="/logo.svg" alt="DataCert" className="brand-logo" />
-                <span className="gate-badge gate-muted">Agent Correction Sheet</span>
-              </div>
-
-              <div className="cert-header">
-                <div>
-                  <h2 className="section-heading">
-                    Issues for {selectedAgentForReport}
-                    {selectedReportAgent?.agent_name
-                      ? ` (${selectedReportAgent.agent_name})`
-                      : ""}
-                  </h2>
-                  <p className="page-tagline">
-                    {activeRun.project_name} · Agent score:{" "}
-                    {selectedReportAgent
-                      ? `${Number(selectedReportAgent.score_pct).toFixed(1)}%`
-                      : "N/A"}
-                  </p>
-                </div>
-                <div className="action-bar no-print">
-                  {selectedReportOpenRows.length > 0 && (
-                    <>
-                      <button
-                        type="button"
-                        className="btn-primary-cta"
-                        style={{ width: "auto" }}
-                        onClick={() => {
-                          setClearTarget({
-                            mode: "agent",
-                            agentId: selectedAgentForReport,
-                          });
-                          setClearReason("");
-                        }}
-                      >
-                        Mark all as OK
-                      </button>
-                      <button
-                        type="button"
-                        className="secondary-btn"
-                        onClick={() =>
-                          copyText(
-                            "agentErr",
-                            buildAgentErrorMessage({
-                              agentId: selectedAgentForReport,
-                              agentName: selectedReportAgent?.agent_name,
-                              projectName: activeRun.project_name,
-                              openFlags: selectedReportOpenRows,
-                            })
-                          )
-                        }
-                      >
-                        {copiedKey === "agentErr"
-                          ? "Copied ✓"
-                          : "Copy message for agent"}
-                      </button>
-                    </>
-                  )}
-                  <ExportMenu
-                    items={[
-                      {
-                        label: "Print this report",
-                        icon: "print",
-                        onSelect: () => {
-                          setShowClearedPrintSheet(false);
-                          setTimeout(() => window.print(), 120);
-                        },
-                      },
-                      {
-                        label: "Download CSV",
-                        icon: "csv",
-                        onSelect: () =>
-                          downloadCsv(
-                            `${selectedAgentForReport.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-error-report.csv`,
-                            ["Row #", "Unique Key", "Dimension", "Status", "Issue Details"],
-                            selectedReportRows.map((r) => [
-                              r.row_number,
-                              r.unique_key_value,
-                              DIMENSION_LABELS[r.dimension_name] || r.dimension_name,
-                              r.resolution_status,
-                              r.error_message,
-                            ])
-                          ),
-                      },
-                    ]}
-                  />
-                  <button
-                    type="button"
-                    className="neutral-btn"
-                    onClick={() => setSelectedAgentForReport(null)}
-                  >
-                    Close
-                  </button>
-                </div>
-              </div>
-
-              {selectedReportRows.length === 0 ? (
-                <div className="clean-audit-banner">
-                  No issues for {selectedAgentForReport}. Ready to pay.
-                </div>
-              ) : (
-                <div className="dim-breakdown-stack">
-                  {groupFlagsByDimension(selectedReportRows).map((grp) => (
-                    <div key={grp.dimension} className="dim-breakdown-card">
-                      <div className="table-card-header">
-                        <h3 className="card-subheading">
-                          {grp.label} ({grp.rows.length})
-                        </h3>
-                        <span className="dim-pill">{grp.label}</span>
-                      </div>
-                      <div className="table-scroll-wrap">
-                        <table className="audit-table">
-                          <thead>
-                            <tr>
-                              <th scope="col">Row #</th>
-                              <th scope="col">Response ID</th>
-                              <th scope="col">Status</th>
-                              <th scope="col">What to fix</th>
-                              <th scope="col" className="no-print">
-                                Row Action
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {grp.rows.map((item) => (
-                              <tr key={item.id}>
-                                <td className="row-num-cell">#{item.row_number}</td>
-                                <td className="key-cell">
-                                  {item.unique_key_value}
-                                </td>
-                                <td className="agent-cell">
-                                  {item.resolution_status}
-                                </td>
-                                <td className="issue-cell">
-                                  {item.error_message}
-                                  {item.resolution_note
-                                    ? ` [${item.resolution_note}]`
-                                    : ""}
-                                </td>
-                                <td className="no-print">
-                                  {item.resolution_status === "open" ? (
-                                    <button
-                                      type="button"
-                                      className="neutral-btn"
-                                      onClick={() => {
-                                        setClearTarget({
-                                          mode: "row",
-                                          agentId: selectedAgentForReport,
-                                          rowId: item.id,
-                                        });
-                                        setClearReason("");
-                                      }}
-                                    >
-                                      Mark OK
-                                    </button>
-                                  ) : (
-                                    "Resolved"
-                                  )}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                  );
+                })
               )}
-            </section>
-          )}
+            </tbody>
+          </table>
+        </div>
+      </section>
 
-          {/* Cleared Agents Printable Roster */}
-          {showClearedPrintSheet && (
-            <section
-              className="printable-sheet"
-              aria-label="Ready-to-pay list"
-            >
-              <div className="print-only-header">
-                <img src="/logo.svg" alt="DataCert" className="brand-logo" />
-                <span className="gate-badge gate-green">
-                  Ready to pay ({tabCounts.cleared})
-                </span>
+      <div id="agent-panel" className="workspace-stack">
+        {clearTarget && (
+          <form
+            onSubmit={handleManualClearSubmit}
+            className="saas-card replace-box no-print"
+          >
+            <div className="field-label-row">
+              <span className="field-label">
+                {clearTarget.mode === "agent"
+                  ? `Mark all issues for ${clearTarget.label || clearTarget.agentId} as OK`
+                  : `Mark this row as OK (${clearTarget.agentId})`}
+              </span>
+              <button
+                type="button"
+                className="link-inline-btn"
+                onClick={() => {
+                  setClearTarget(null);
+                  setClearReason("");
+                  setIntegrityConfirmed(false);
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+            {clearTarget.isHighRisk && (
+              <div className="warning-banner" style={{ marginBottom: "4px" }}>
+                <label className="fcx-check-inline" style={{ color: "#92400E" }}>
+                  <input
+                    type="checkbox"
+                    checked={integrityConfirmed}
+                    onChange={(e) => setIntegrityConfirmed(e.target.checked)}
+                  />
+                  <span>
+                    High-risk alert (score under 80% or Integrity/GPS flag). Confirm you verified these rows before passing.
+                  </span>
+                </label>
               </div>
-
-              <div className="cert-header">
-                <div>
-                  <h2 className="section-heading">
-                    Ready to pay: {activeRun.project_name}
-                  </h2>
-                  <p className="page-tagline">
-                    {tabCounts.cleared} of {tabCounts.all} agents ready to pay
-                    (pass mark {passThreshold}%, no issues left)
-                  </p>
-                </div>
-                <div className="action-bar no-print">
-                  <button
-                    type="button"
-                    className="secondary-btn"
-                    onClick={() => window.print()}
-                  >
-                    Print or save PDF
-                  </button>
-                  <button
-                    type="button"
-                    className="neutral-btn"
-                    onClick={() => setShowClearedPrintSheet(false)}
-                  >
-                    Close
-                  </button>
-                </div>
-              </div>
-
-              <div className="table-scroll-wrap">
-                <table className="audit-table">
-                  <thead>
-                    <tr>
-                      <th scope="col">#</th>
-                      <th scope="col">Agent ID</th>
-                      <th scope="col">Agent Name</th>
-                      <th scope="col">Passed rows</th>
-                      <th scope="col">Score</th>
-                      <th scope="col">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {classifiedAgents
-                      .filter((a) => a.is_cleared)
-                      .map((ag, idx) => (
-                        <tr key={ag.agent_id}>
-                          <td className="row-num-cell">{idx + 1}</td>
-                          <td className="key-cell">{ag.agent_id}</td>
-                          <td>{ag.agent_name || "Unlisted"}</td>
-                          <td className="row-num-cell">
-                            {ag.clean_rows} / {ag.total_rows}
-                          </td>
-                          <td className="key-cell">
-                            {Number(ag.score_pct).toFixed(1)}%
-                          </td>
-                          <td>
-                            <span className="gate-badge gate-green">
-                              {CATEGORY_BADGES[ag.badge_key]?.label || "Cleared"}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
-
-          </div>
-
-          {/* Send bar */}
-          <div className="send-bar no-print">
-            <span className="send-bar-count">
-              <strong className="tabular-nums">
-                {tabCounts.cleared} of {tabCounts.all}
-              </strong>{" "}
-              ready to pay
-            </span>
+            )}
+            <div className="dqs-preset-chips">
+              {PRESET_REASONS.map((preset) => (
+                <button
+                  key={preset}
+                  type="button"
+                  className={`dqs-preset-chip ${clearReason === preset ? "is-active" : ""}`}
+                  onClick={() => setClearReason(preset)}
+                >
+                  {preset}
+                </button>
+              ))}
+            </div>
+            <input
+              type="text"
+              className="saas-input"
+              placeholder="Audit reason required (min 4 characters)"
+              value={clearReason}
+              onChange={(e) => setClearReason(e.target.value)}
+            />
             <button
-              type="button"
-              className="btn-primary-cta"
-              style={{ width: "auto" }}
-              disabled={isBusy || tabCounts.cleared === 0 || migrationPending}
-              onClick={() => {
-                setErrorMessage("");
-                setSendOpen(true);
+              type="submit"
+              className="secondary-btn"
+              style={{ alignSelf: "flex-start" }}
+              disabled={
+                isBusy ||
+                clearReason.trim().length < 4 ||
+                (Boolean(clearTarget.isHighRisk) && !integrityConfirmed)
+              }
+            >
+              {isBusy ? "Saving..." : "Confirm & mark OK"}
+            </button>
+          </form>
+        )}
+
+        {replaceAgentId && (
+          <form
+            onSubmit={(e) => handleArchiveReplace(e, replaceAgentId)}
+            className="saas-card replace-box no-print"
+          >
+            <div className="field-label-row">
+              <span className="field-label">
+                Archive &amp; Replace for {replaceAgentId}
+              </span>
+              <button
+                type="button"
+                className="link-inline-btn"
+                onClick={() => {
+                  setReplaceAgentId("");
+                  setReplaceFile(null);
+                }}
+              >
+                Cancel
+              </button>
+            </div>
+
+            <div
+              className={`dropzone dropzone-compact ${
+                isDraggingReplace ? "dropzone-dragging" : ""
+              } ${replaceFile ? "dropzone-active-file" : ""}`}
+              role="button"
+              tabIndex={0}
+              onClick={() => replaceInputRef.current?.click()}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  replaceInputRef.current?.click();
+                }
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDraggingReplace(true);
+              }}
+              onDragLeave={() => setIsDraggingReplace(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsDraggingReplace(false);
+                setReplaceFile(e.dataTransfer?.files?.[0] || null);
               }}
             >
-              {approval ? "Resend to Operations Officer →" : "Send to Operations Officer →"}
-            </button>
-          </div>
+              <input
+                ref={replaceInputRef}
+                type="file"
+                className="sr-only"
+                accept=".csv,.xlsx"
+                onChange={(e) => setReplaceFile(e.target.files?.[0] || null)}
+              />
+              <span className="dropzone-title">
+                {replaceFile ? (
+                  replaceFile.name
+                ) : (
+                  <>
+                    Drop corrected .csv or .xlsx file, or{" "}
+                    <span className="dropzone-browse">browse</span>
+                  </>
+                )}
+              </span>
+            </div>
 
-          <dialog
-            ref={sendDialogRef}
-            className="app-dialog"
-            aria-labelledby="send-dialog-title"
-            onClose={() => setSendOpen(false)}
+            <button
+              type="submit"
+              className="btn-primary-cta"
+              style={{ width: "auto", alignSelf: "flex-start" }}
+              disabled={isBusy}
+            >
+              {isBusy
+                ? "Checking the corrected file..."
+                : "Check and replace old rows"}
+            </button>
+          </form>
+        )}
+
+        {/* Itemized Agent Error Report Sheet */}
+        {selectedAgentForReport && (
+          <section
+            className="printable-sheet"
+            aria-label="Agent Error Report Sheet"
           >
-            <form onSubmit={(e) => handleMeApprove(e)} className="app-dialog-body">
-              <h2 id="send-dialog-title" className="card-subheading">
-                Send to Operations Officer
-              </h2>
-              <p className="send-dialog-summary">
-                <strong className="tabular-nums">{tabCounts.cleared}</strong> of{" "}
-                <span className="tabular-nums">{tabCounts.all}</span> agents ready to pay
-              </p>
-              {!knownName && (
-                <div className="field-group">
-                  <label htmlFor="me-approver-name" className="field-label">
-                    Your name
-                  </label>
-                  <input
-                    type="text"
-                    id="me-approver-name"
-                    className="saas-input"
-                    value={meApproverName}
-                    onChange={(e) => setMeApproverName(e.target.value)}
-                    required
-                  />
-                </div>
-              )}
-              <div className="field-group">
-                <label htmlFor="ops-lead-email" className="field-label">
-                  Operations Officer's email
-                </label>
-                <input
-                  type="email"
-                  id="ops-lead-email"
-                  className="saas-input"
-                  placeholder="name@organisation.org"
-                  value={operationsEmail}
-                  onChange={(e) => setOperationsEmail(e.target.value)}
-                  autoComplete="email"
-                />
-              </div>
-              {errorMessage && (
-                <p className="dialog-error" role="alert">
-                  {errorMessage}
+            <div className="print-only-header">
+              <img src="/logo.svg" alt="DataCert" className="brand-logo" />
+              <span className="gate-badge gate-muted">Agent Correction Sheet</span>
+            </div>
+
+            <div className="cert-header">
+              <div>
+                <h2 className="section-heading">
+                  Issues for {selectedReportAgent?.agent_name || selectedAgentForReport}
+                </h2>
+                <p className="page-tagline">
+                  {activeRun.project_name} · Agent score:{" "}
+                  {selectedReportAgent
+                    ? `${Number(selectedReportAgent.score_pct).toFixed(1)}%`
+                    : "N/A"}
                 </p>
-              )}
-              <div className="app-dialog-actions">
+              </div>
+              <div className="action-bar no-print">
+                {selectedReportOpenRows.length > 0 && (
+                  <>
+                    <button
+                      type="button"
+                      className="btn-primary-cta"
+                      style={{ width: "auto" }}
+                      onClick={() => {
+                        const isHighRisk =
+                          Number(selectedReportAgent?.score_pct || 0) < 80 ||
+                          Boolean(selectedReportAgent?.has_integrity_flag);
+                        openAgentPanel("clear", selectedAgentForReport, {
+                          label:
+                            selectedReportAgent?.agent_name ||
+                            selectedAgentForReport,
+                          isHighRisk,
+                        });
+                      }}
+                    >
+                      Mark all as OK
+                    </button>
+                    <button
+                      type="button"
+                      className="secondary-btn"
+                      onClick={() =>
+                        copyText(
+                          "agentErr",
+                          buildAgentErrorMessage({
+                            agentId: selectedAgentForReport,
+                            agentName: selectedReportAgent?.agent_name,
+                            projectName: activeRun.project_name,
+                            openFlags: selectedReportOpenRows,
+                          })
+                        )
+                      }
+                    >
+                      {copiedKey === "agentErr"
+                        ? "Copied!"
+                        : "Copy message for agent"}
+                    </button>
+                  </>
+                )}
+                <ExportMenu
+                  items={[
+                    {
+                      label: "Print this report",
+                      icon: "print",
+                      onSelect: () => {
+                        setShowClearedPrintSheet(false);
+                        setTimeout(() => window.print(), 120);
+                      },
+                    },
+                    {
+                      label: "Download CSV",
+                      icon: "csv",
+                      onSelect: () =>
+                        downloadCsv(
+                          `${selectedAgentForReport.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-error-report.csv`,
+                          ["Row #", "Unique Key", "Dimension", "Status", "Issue Details"],
+                          selectedReportRows.map((r) => [
+                            r.row_number,
+                            r.unique_key_value,
+                            DIMENSION_LABELS[r.dimension_name] || r.dimension_name,
+                            r.resolution_status,
+                            r.error_message,
+                          ])
+                        ),
+                    },
+                  ]}
+                />
                 <button
                   type="button"
-                  className="link-inline-btn"
-                  disabled={isBusy}
-                  onClick={(e) => handleMeApprove(e, { copyLink: true })}
+                  className="neutral-btn"
+                  onClick={() => setSelectedAgentForReport(null)}
                 >
-                  Copy the link instead
-                </button>
-                <span className="app-dialog-spacer" />
-                <button type="button" className="neutral-btn" onClick={() => setSendOpen(false)}>
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="btn-primary-cta"
-                  style={{ width: "auto" }}
-                  disabled={isBusy || !operationsEmail.trim()}
-                >
-                  {isBusy ? "Sending…" : "Send for approval"}
+                  Close
                 </button>
               </div>
-            </form>
-          </dialog>
-        </div>
-      )}
-      {/* SUB-VIEW 2: 2. Operations Status */}
-      {stageTab === "ops_status" && (
-        <section className="workspace-stack" aria-label="Operations approval status">
-          {!approval ? (
-            <section className="saas-card empty-state-box">
-              <h2 className="card-subheading">Not sent to the Operations Officer yet</h2>
-              <button
-                type="button"
-                className="secondary-btn"
-                onClick={() => setStageTab("me_review")}
-              >
-                ← Back to M&amp;E Officer
-              </button>
-            </section>
-          ) : (
-            <>
-              <section className="saas-card">
-                <div className="cert-header">
-                  <div>
-                    <h2 className="section-heading">
-                      {opsApproved
-                        ? `Approved by ${approval.ops_approved_by}`
-                        : "Waiting for the Operations Officer"}
-                    </h2>
-                    <p className="page-tagline tabular-nums">
-                      M&amp;E Officer ({approval.me_approved_by}) approved on{" "}
-                      {formatDateTime(approval.me_approved_at)}
-                      {opsApproved
-                        ? ` | Operations approved on ${formatDateTime(approval.ops_approved_at)}`
-                        : ""}
-                    </p>
-                  </div>
-                  <span
-                    className={`gate-badge ${
-                      opsApproved ? "gate-green" : "gate-yellow"
-                    }`}
-                  >
-                    {opsApproved ? "Approved" : "Waiting"}
-                  </span>
-                </div>
+            </div>
 
-                <div className="approval-links-box" style={{ marginTop: 0, borderTop: "none", paddingTop: 0 }}>
-                  <div className="approval-link-row">
-                    <div>
-                      <span className="field-label">Link for the Operations Officer</span>
-                      <p className="page-tagline">{opsUrl}</p>
+            {selectedReportRows.length === 0 ? (
+              <div className="clean-audit-banner">
+                No issues for {selectedReportAgent?.agent_name || selectedAgentForReport}. Approved for payment.
+              </div>
+            ) : (
+              <div className="dim-breakdown-stack">
+                {groupFlagsByDimension(selectedReportRows).map((grp) => (
+                  <div key={grp.dimension} className="dim-breakdown-card">
+                    <div className="table-card-header">
+                      <h3 className="card-subheading">
+                        {grp.label} ({grp.rows.length})
+                      </h3>
+                      <span className="dim-pill">{grp.label}</span>
                     </div>
-                    <div className="action-bar">
-                      <button
-                        type="button"
-                        className="secondary-btn"
-                        onClick={() => copyText("opsLink2", opsUrl)}
-                      >
-                        {copiedKey === "opsLink2" ? "Copied ✓" : "Copy link"}
-                      </button>
-                      <button
-                        type="button"
-                        className="secondary-btn"
-                        onClick={() => copyText("opsMsg2", opsMessage)}
-                      >
-                        {copiedKey === "opsMsg2"
-                          ? "Copied ✓"
-                          : "Copy message"}
-                      </button>
-                      <Link
-                        href={`/approval/${approval.share_token}?stage=ops`}
-                        className="btn-primary-cta"
-                        style={{ width: "auto" }}
-                      >
-                        Open approval page
-                      </Link>
+                    <div className="table-scroll-wrap">
+                      <table className="audit-table">
+                        <thead>
+                          <tr>
+                            <th scope="col">Row #</th>
+                            <th scope="col">Response ID</th>
+                            <th scope="col">Status</th>
+                            <th scope="col">What to fix</th>
+                            <th scope="col" className="no-print">
+                              Row Action
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {grp.rows.map((item) => (
+                            <tr key={item.id}>
+                              <td className="row-num-cell">#{item.row_number}</td>
+                              <td className="key-cell">{item.unique_key_value}</td>
+                              <td className="agent-cell">{item.resolution_status}</td>
+                              <td className="issue-cell">
+                                {item.error_message}
+                                {item.resolution_note ? ` [${item.resolution_note}]` : ""}
+                              </td>
+                              <td className="no-print">
+                                {item.resolution_status === "open" ? (
+                                  <button
+                                    type="button"
+                                    className="neutral-btn"
+                                    onClick={() => {
+                                      setClearTarget({
+                                        mode: "row",
+                                        agentId: selectedAgentForReport,
+                                        rowId: item.id,
+                                        isHighRisk: item.dimension_name === "integrity",
+                                      });
+                                      setClearReason("");
+                                      setIntegrityConfirmed(false);
+                                    }}
+                                  >
+                                    Mark OK
+                                  </button>
+                                ) : (
+                                  "Resolved"
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
                   </div>
-                </div>
-              </section>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
-              {/* Snapshot Preview sent to Operations */}
-              <section className="saas-card">
-                <div className="table-card-header">
-                  <h3 className="card-subheading">
-                    Sent for approval · {snapshotCleared.length} to pay ·{" "}
-                    {snapshotHeld.length} on hold
-                  </h3>
-                </div>
+        {/* Full Payment Clearance Printable Report (Approved + Held Return to Field) */}
+        {showClearedPrintSheet && (
+          <section
+            className="printable-sheet"
+            aria-label="Payment clearance report"
+          >
+            <div className="print-only-header">
+              <img src="/logo.svg" alt="DataCert" className="brand-logo" />
+              <span className="gate-badge gate-green">
+                Payment Clearance Report
+              </span>
+            </div>
 
-                <div className="table-scroll-wrap">
-                  <table className="audit-table">
-                    <thead>
-                      <tr>
-                        <th scope="col">Agent ID</th>
-                        <th scope="col">Agent Name</th>
-                        <th scope="col">Passed rows</th>
-                        <th scope="col">Score</th>
-                        <th scope="col">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {snapshotCleared.map((ag) => (
-                        <tr key={ag.agent_id}>
-                          <td className="key-cell">{ag.agent_id}</td>
-                          <td>{ag.agent_name || "Unlisted"}</td>
-                          <td className="row-num-cell">
-                            {ag.clean_rows} / {ag.total_rows}
-                          </td>
-                          <td className="key-cell">
-                            {Number(ag.score_pct).toFixed(1)}%
-                          </td>
-                          <td>
-                            <span className="gate-badge gate-green">
-                              {ag.status_label || "Ready to pay"}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                      {snapshotHeld.map((ag) => (
-                        <tr key={ag.agent_id}>
-                          <td className="key-cell">{ag.agent_id}</td>
-                          <td>{ag.agent_name || "Unlisted"}</td>
-                          <td className="row-num-cell">
-                            {ag.clean_rows} / {ag.total_rows}
-                          </td>
-                          <td className="key-cell">
-                            {Number(ag.score_pct).toFixed(1)}%
-                          </td>
-                          <td>
-                            <span className="gate-badge gate-red">
-                              {ag.status_label || "Held"}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-            </>
-          )}
-        </section>
-      )}
-
-      {/* SUB-VIEW 3: 3. Finance Clearance */}
-      {stageTab === "finance_clearance" && (
-        <section className="workspace-stack" aria-label="Finance clearance status">
-          <div className="print-only-header">
-            <img src="/logo.svg" alt="DataCert" className="brand-logo" />
-            <span className="gate-badge gate-green">
-              Payment approval for Finance
-            </span>
-          </div>
-
-          {!approval ? (
-            <section className="saas-card empty-state-box">
-              <h2 className="card-subheading">
-                Opens after the M&amp;E Officer and Operations Officer approve
-              </h2>
-              <button
-                type="button"
-                className="secondary-btn"
-                onClick={() => setStageTab("me_review")}
-              >
-                ← Back to M&amp;E Officer
-              </button>
-            </section>
-          ) : !opsApproved ? (
-            <section className="saas-card empty-state-box">
-              <h2 className="card-subheading">
-                Waiting for the Operations Officer
-              </h2>
-              <div className="action-bar">
+            <div className="cert-header">
+              <div>
+                <h2 className="section-heading">
+                  Payment Clearance: {activeRun.project_name}
+                </h2>
+                <p className="page-tagline">
+                  Approver: <strong>{approverName || "Account user"}</strong> ·{" "}
+                  {tabCounts.cleared} approved for payment, {heldTotal} held / return to field (pass mark {passThreshold}%)
+                </p>
+              </div>
+              <div className="action-bar no-print">
                 <button
                   type="button"
                   className="secondary-btn"
-                  onClick={() => setStageTab("ops_status")}
+                  onClick={() => window.print()}
                 >
-                  Go to Operations Officer
+                  Print or save PDF
                 </button>
                 <button
                   type="button"
                   className="neutral-btn"
-                  onClick={() => copyText("finLockCopy", financeUrl)}
+                  onClick={() => setShowClearedPrintSheet(false)}
                 >
-                  {copiedKey === "finLockCopy"
-                    ? "Copied ✓"
-                    : "Copy link for Finance"}
+                  Close
                 </button>
               </div>
-            </section>
-          ) : (
-            <>
-              <div className="results-topbar no-print">
-                <div>
-                  <h2 className="section-heading">
-                    Ready for Finance to pay
-                  </h2>
-                </div>
-                <div className="action-bar">
-                  <button
-                    type="button"
-                    className="neutral-btn"
-                    onClick={() => copyText("finUnlocked", financeUrl)}
-                  >
-                    {copiedKey === "finUnlocked"
-                      ? "Copied ✓"
-                      : "Copy link for Finance"}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn-primary-cta"
-                    style={{ width: "auto" }}
-                    onClick={() => window.print()}
-                  >
-                    Print or save PDF
-                  </button>
-                </div>
-              </div>
+            </div>
 
-              <div className="approval-chain-grid">
-                <div className="approval-stamp-card approval-stamp-done">
-                  <span className="step-pill">✓ M&amp;E Officer</span>
-                  <strong className="stamp-name">{approval.me_approved_by}</strong>
-                  <span className="stamp-time tabular-nums">
-                    {formatDateTime(approval.me_approved_at)}
-                  </span>
-                </div>
-                <div className="approval-stamp-card approval-stamp-done">
-                  <span className="step-pill">✓ Operations Officer</span>
-                  <strong className="stamp-name">{approval.ops_approved_by}</strong>
-                  <span className="stamp-time tabular-nums">
-                    {formatDateTime(approval.ops_approved_at)}
-                  </span>
-                </div>
-                <div className="approval-stamp-card approval-stamp-done">
-                  <span className="step-pill">Finance Approval</span>
-                  <strong className="stamp-name">Ready to pay</strong>
-                  <span className="stamp-time">
-                    {snapshotCleared.length} to pay · {snapshotHeld.length} on hold
-                  </span>
-                </div>
-              </div>
+            <h3 className="card-subheading" style={{ marginBottom: "8px" }}>
+              Approved for Payment ({tabCounts.cleared})
+            </h3>
+            <div className="table-scroll-wrap" style={{ marginBottom: "20px" }}>
+              <table className="audit-table">
+                <thead>
+                  <tr>
+                    <th scope="col">#</th>
+                    <th scope="col">Name</th>
+                    <th scope="col">Phone</th>
+                    <th scope="col">Passed rows</th>
+                    <th scope="col">Score</th>
+                    <th scope="col">Status</th>
+                    <th scope="col">Exception reason</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {classifiedAgents.filter((a) => a.is_cleared).length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="empty-table-cell">
+                        No agents approved for payment yet.
+                      </td>
+                    </tr>
+                  ) : (
+                    classifiedAgents
+                      .filter((a) => a.is_cleared)
+                      .map((ag, idx) => (
+                        <tr key={ag.agent_id}>
+                          <td className="row-num-cell">{idx + 1}</td>
+                          <td className="key-cell">{ag.agent_name || ag.agent_id}</td>
+                          <td className="tabular-nums">{ag.agent_contact || "-"}</td>
+                          <td className="row-num-cell">
+                            {ag.clean_rows} / {ag.total_rows}
+                          </td>
+                          <td className="key-cell">{Number(ag.score_pct).toFixed(1)}%</td>
+                          <td>
+                            <span className="gate-badge gate-green">
+                              {CATEGORY_BADGES[ag.badge_key]?.label || "Passed (Clean)"}
+                            </span>
+                          </td>
+                          <td className="issue-cell">
+                            {ag.exception_notes?.join("; ") || "-"}
+                          </td>
+                        </tr>
+                      ))
+                  )}
+                </tbody>
+              </table>
+            </div>
 
-              <section className="saas-card">
-                <div className="table-card-header">
-                  <h3 className="card-subheading">
-                    To pay ({snapshotCleared.length})
-                  </h3>
-                </div>
+            {heldTotal > 0 && (
+              <>
+                <h3 className="card-subheading" style={{ marginBottom: "8px" }}>
+                  Held / Return to Field ({heldTotal})
+                </h3>
                 <div className="table-scroll-wrap">
                   <table className="audit-table">
                     <thead>
                       <tr>
-                        <th scope="col">#</th>
-                        <th scope="col">Agent ID</th>
-                        <th scope="col">Agent Name</th>
-                        <th scope="col">Passed rows</th>
+                        <th scope="col">Name</th>
+                        <th scope="col">Phone</th>
                         <th scope="col">Score</th>
                         <th scope="col">Status</th>
+                        <th scope="col">Problem areas &amp; what to fix</th>
                       </tr>
                     </thead>
                     <tbody>
-                      {snapshotCleared.map((ag, idx) => (
-                        <tr key={ag.agent_id}>
-                          <td className="row-num-cell">{idx + 1}</td>
-                          <td className="key-cell">{ag.agent_id}</td>
-                          <td>{ag.agent_name || "Unlisted"}</td>
-                          <td className="row-num-cell">
-                            {ag.clean_rows} / {ag.total_rows}
-                          </td>
-                          <td className="key-cell">
-                            {Number(ag.score_pct).toFixed(1)}%
-                          </td>
-                          <td>
-                            <span className="gate-badge gate-green">
-                              {ag.status_label || "Ready to pay"}
-                            </span>
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </section>
-
-              {snapshotHeld.length > 0 && (
-                <section className="saas-card">
-                  <div className="table-card-header">
-                    <h3 className="card-subheading">
-                      On hold ({snapshotHeld.length})
-                    </h3>
-                  </div>
-                  <div className="table-scroll-wrap">
-                    <table className="audit-table">
-                      <thead>
-                        <tr>
-                          <th scope="col">Agent ID</th>
-                          <th scope="col">Agent Name</th>
-                          <th scope="col">Passed rows</th>
-                          <th scope="col">Score</th>
-                          <th scope="col">Issues left</th>
-                          <th scope="col">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {snapshotHeld.map((ag) => (
+                      {classifiedAgents
+                        .filter((a) => !a.is_cleared)
+                        .map((ag) => (
                           <tr key={ag.agent_id}>
-                            <td className="key-cell">{ag.agent_id}</td>
-                            <td>{ag.agent_name || "Unlisted"}</td>
-                            <td className="row-num-cell">
-                              {ag.clean_rows} / {ag.total_rows}
-                            </td>
-                            <td className="key-cell">
-                              {Number(ag.score_pct).toFixed(1)}%
-                            </td>
-                            <td className="row-num-cell">
-                              {ag.open_issue_count}
-                            </td>
+                            <td className="key-cell">{ag.agent_name || ag.agent_id}</td>
+                            <td className="tabular-nums">{ag.agent_contact || "-"}</td>
+                            <td className="key-cell">{Number(ag.score_pct).toFixed(1)}%</td>
                             <td>
-                              <span className="gate-badge gate-red">
-                                {ag.status_label || "Held"}
+                              <span
+                                className={`gate-badge ${
+                                  ag.tab_bucket === "pending_review"
+                                    ? "gate-yellow"
+                                    : "gate-red"
+                                }`}
+                              >
+                                {CATEGORY_BADGES[ag.badge_key]?.label}
                               </span>
+                            </td>
+                            <td className="issue-cell">
+                              {ag.hold_areas?.length > 0
+                                ? `${ag.hold_areas.join(", ")}: ${ag.hold_summary}`
+                                : `Score below ${passThreshold}% pass mark`}
                             </td>
                           </tr>
                         ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-              )}
-            </>
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+          </section>
+        )}
+      </div>
+
+      {/* Optional Share / Email Dialog */}
+      <dialog
+        ref={sendDialogRef}
+        className="app-dialog"
+        aria-labelledby="send-dialog-title"
+        onClose={() => setSendOpen(false)}
+      >
+        <form onSubmit={(e) => handleShareReport(e)} className="app-dialog-body">
+          <h2 id="send-dialog-title" className="card-subheading">
+            Share Payment Clearance Report
+          </h2>
+          <p className="send-dialog-summary">
+            <strong className="tabular-nums">{tabCounts.cleared}</strong> approved for payment ·{" "}
+            <strong className="tabular-nums">{heldTotal}</strong> held / return to field
+          </p>
+          <div className="field-group">
+            <label htmlFor="approver-name-input" className="field-label">
+              Approver name
+            </label>
+            <input
+              type="text"
+              id="approver-name-input"
+              className="saas-input"
+              value={approverName}
+              onChange={(e) => setApproverName(e.target.value)}
+              required
+            />
+          </div>
+          <div className="field-group">
+            <label htmlFor="recipient-email-input" className="field-label">
+              Recipient email (Finance, Operations, or Superior)
+            </label>
+            <input
+              type="email"
+              id="recipient-email-input"
+              className="saas-input"
+              placeholder="name@organisation.org"
+              value={recipientEmail}
+              onChange={(e) => setRecipientEmail(e.target.value)}
+              autoComplete="email"
+            />
+          </div>
+          <div className="field-group">
+            <label htmlFor="recipient-note-input" className="field-label">
+              Optional note (included in the email)
+            </label>
+            <input
+              type="text"
+              id="recipient-note-input"
+              className="saas-input"
+              placeholder="e.g. Please process approved payouts; held agents notified for rework"
+              value={recipientNote}
+              onChange={(e) => setRecipientNote(e.target.value)}
+            />
+          </div>
+          {errorMessage && (
+            <p className="dialog-error" role="alert">
+              {errorMessage}
+            </p>
           )}
-        </section>
-      )}
+          <div className="app-dialog-actions">
+            <button
+              type="button"
+              className="link-inline-btn"
+              disabled={isBusy}
+              onClick={(e) => handleShareReport(e, { copyLink: true })}
+            >
+              Copy share link instead
+            </button>
+            <span className="app-dialog-spacer" />
+            <button type="button" className="neutral-btn" onClick={() => setSendOpen(false)}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-primary-cta"
+              style={{ width: "auto" }}
+              disabled={isBusy || !recipientEmail.trim()}
+            >
+              {isBusy ? "Sending..." : "Send email"}
+            </button>
+          </div>
+        </form>
+      </dialog>
     </main>
   );
 }
