@@ -7815,13 +7815,14 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
 }
 .history-controls-right {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
 }
 .history-status-select {
   min-height: 38px;
-  padding: 6px 12px;
+  padding: 6px 10px;
   border-radius: 10px;
   border: 1px solid var(--color-border);
   background: var(--color-bg);
@@ -7829,7 +7830,23 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
   font: inherit;
   font-size: 13px;
   font-weight: 600;
+  white-space: nowrap;
   cursor: pointer;
+}
+.history-search-input {
+  width: 210px;
+  min-width: 160px;
+  min-height: 38px;
+}
+@media (max-width: 640px) {
+  .history-controls-right {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  .history-search-input {
+    flex: 1;
+    width: auto;
+  }
 }
 .history-clickable-row {
   cursor: pointer;
@@ -7912,6 +7929,36 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
 }
 .history-table-wrap {
   min-height: 210px;
+}
+
+/* ---------- Sticky Column Headers Across All Tables ---------- */
+.table-scroll-wrap,
+.ld-table-wrap,
+.grid-wrap {
+  max-height: min(68vh, 640px);
+  overflow: auto;
+}
+.table-scroll-wrap thead th,
+.ld-table-wrap thead th,
+.grid-wrap thead th {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background-color: var(--color-bg);
+  box-shadow: inset 0 -1px 0 var(--color-border);
+}
+@media print {
+  .table-scroll-wrap,
+  .ld-table-wrap,
+  .grid-wrap {
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .table-scroll-wrap thead th,
+  .ld-table-wrap thead th,
+  .grid-wrap thead th {
+    position: static !important;
+  }
 }
 .history-more-item {
   width: 100%;

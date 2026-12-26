@@ -236,7 +236,7 @@ export default function AuditHistoryPage() {
             <input
               type="search"
               aria-label="Search past DQA runs"
-              className="saas-input clearance-search"
+              className="saas-input history-search-input"
               placeholder="Search by name or source"
               value={searchQuery}
               onChange={(e) => {
@@ -339,15 +339,11 @@ export default function AuditHistoryPage() {
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="history-row-actions">
-                            <Link href={reportHref} className="secondary-btn">
-                              View →
-                            </Link>
-
                             <div className="history-more-wrap">
                               <button
                                 type="button"
                                 className={`neutral-btn history-more-btn ${isMenuOpen ? "is-open" : ""}`}
-                                aria-label={`More actions for ${run.project_name}`}
+                                aria-label={`Actions for ${run.project_name}`}
                                 aria-expanded={isMenuOpen}
                                 onClick={() => {
                                   setConfirmDeleteId(null);
@@ -360,12 +356,12 @@ export default function AuditHistoryPage() {
                               {isMenuOpen && (
                                 <div className={`history-more-menu ${openUpward ? "is-up" : ""}`} role="menu">
                                   <Link
-                                    href={`/check-data?runId=${encodeURIComponent(run.id)}`}
+                                    href={reportHref}
                                     className="history-more-item"
                                     role="menuitem"
                                     onClick={() => setOpenMenuId(null)}
                                   >
-                                    Settings
+                                    View
                                   </Link>
 
                                   <button
@@ -381,6 +377,15 @@ export default function AuditHistoryPage() {
                                         ? "Reopen"
                                         : "Close"}
                                   </button>
+
+                                  <Link
+                                    href={`/check-data?runId=${encodeURIComponent(run.id)}`}
+                                    className="history-more-item"
+                                    role="menuitem"
+                                    onClick={() => setOpenMenuId(null)}
+                                  >
+                                    Settings
+                                  </Link>
 
                                   {isClosed && !hasApproval && (
                                     <>
