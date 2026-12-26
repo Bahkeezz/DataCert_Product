@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 const PAGE_SIZE = 25;
 
@@ -17,6 +18,7 @@ function GateBadge({ score }) {
 }
 
 export default function AuditHistoryPage() {
+  const router = useRouter();
   const [runs, setRuns] = useState([]);
   const [counts, setCounts] = useState({
     all: 0,
@@ -32,10 +34,12 @@ export default function AuditHistoryPage() {
   const [modeFilter, setModeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
   const [togglingId, setTogglingId] = useState(null);
+  const [openMenuId, setOpenMenuId] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [statusNotice, setStatusNotice] = useState(null);
   const [page, setPage] = useState(1);
+  const tableRef = useRef(null);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -43,6 +47,31 @@ export default function AuditHistoryPage() {
     }, 220);
     return () => clearTimeout(timer);
   }, [searchQuery]);
+
+  useEffect(() => {
+    if (!openMenuId) return;
+    function onDocClick(e) {
+      if (tableRef.current && !tableRef.current.contains(e.target)) {
+        setOpenMenuId(null);
+        setConfirmDeleteId(null);
+      } else if (!e.target.closest?.(".history-more-wrap")) {
+        setOpenMenuId(null);
+        setConfirmDeleteId(null);
+      }
+    }
+    function onKeyDown(e) {
+      if (e.key === "Escape") {
+        setOpenMenuId(null);
+        setConfirmDeleteId(null);
+      }
+    }
+    document.addEventListener("mousedown", onDocClick);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", onDocClick);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [openMenuId]);
 
   const loadHistory = useCallback(async () => {
     setIsLoading(true);
@@ -80,6 +109,7 @@ export default function AuditHistoryPage() {
   async function handleToggleStatus(run) {
     const nextClosed = !Boolean(run.column_mapping?.is_closed);
     setTogglingId(run.id);
+    setOpenMenuId(null);
     setConfirmDeleteId(null);
     setStatusNotice(null);
     try {
@@ -122,6 +152,7 @@ export default function AuditHistoryPage() {
         return;
       }
       setConfirmDeleteId(null);
+      setOpenMenuId(null);
       setStatusNotice({
         ok: true,
         text: data.message || `"${run.project_name}" permanently deleted.`,
@@ -167,59 +198,53 @@ export default function AuditHistoryPage() {
         )}
 
         <div className="clearance-toolbar">
-          <div className="history-filter-cluster">
-            <div className="slicer-pills" role="group" aria-label="Filter by mode">
-              {[
-                ["all", `All (${counts.all})`],
-                ["field_survey", `Agent payments (${counts.field_survey})`],
-                ["general_dataset", `Analysis only (${counts.general_dataset})`],
-              ].map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  className={`slicer-pill ${modeFilter === val ? "slicer-pill-active" : ""}`}
-                  onClick={() => {
-                    setModeFilter(val);
-                    setPage(1);
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-
-            <div className="slicer-pills" role="group" aria-label="Filter by status">
-              {[
-                ["all", "All status"],
-                ["active", `Active (${counts.active})`],
-                ["closed", `Closed (${counts.closed})`],
-              ].map(([val, label]) => (
-                <button
-                  key={val}
-                  type="button"
-                  className={`slicer-pill ${statusFilter === val ? "slicer-pill-active" : ""}`}
-                  onClick={() => {
-                    setStatusFilter(val);
-                    setPage(1);
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+          <div className="slicer-pills" role="group" aria-label="Filter by mode">
+            {[
+              ["all", `All (${counts.all})`],
+              ["field_survey", `Agent payments (${counts.field_survey})`],
+              ["general_dataset", `Analysis only (${counts.general_dataset})`],
+            ].map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                className={`slicer-pill ${modeFilter === val ? "slicer-pill-active" : ""}`}
+                onClick={() => {
+                  setModeFilter(val);
+                  setPage(1);
+                }}
+              >
+                {label}
+              </button>
+            ))}
           </div>
 
-          <input
-            type="search"
-            aria-label="Search past DQA runs"
-            className="saas-input clearance-search"
-            placeholder="Search by name or source"
-            value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setPage(1);
-            }}
-          />
+          <div className="history-controls-right">
+            <select
+              aria-label="Filter by status"
+              className="history-status-select"
+              value={statusFilter}
+              onChange={(e) => {
+                setStatusFilter(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="all">Status: All ({counts.all})</option>
+              <option value="active">Active ({counts.active})</option>
+              <option value="closed">Closed ({counts.closed})</option>
+            </select>
+
+            <input
+              type="search"
+              aria-label="Search past DQA runs"
+              className="saas-input clearance-search"
+              placeholder="Search by name or source"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
         </div>
 
         {isLoading ? (
@@ -239,122 +264,165 @@ export default function AuditHistoryPage() {
           </div>
         ) : (
           <>
-            <div className="table-scroll-wrap">
+            <div ref={tableRef} className="table-scroll-wrap history-table-wrap">
               <table className="audit-table">
                 <thead>
                   <tr>
                     <th scope="col">Name</th>
                     <th scope="col">Date</th>
-                    <th scope="col">Purpose</th>
                     <th scope="col">Rows</th>
-                    <th scope="col">Score</th>
-                    <th scope="col">Result</th>
-                    <th scope="col"><span className="sr-only">Action</span></th>
+                    <th scope="col" className="history-score-th">Score</th>
+                    <th scope="col" className="history-status-th">Status</th>
+                    <th scope="col" className="history-actions-th">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {runs.map((run) => {
+                  {runs.map((run, idx) => {
                     const isClosed = Boolean(run.column_mapping?.is_closed);
                     const hasApproval = Boolean(run.has_approval);
+                    const isMenuOpen = openMenuId === run.id;
+                    const openUpward = runs.length >= 2 && idx >= runs.length - 2;
                     const isConfirming = confirmDeleteId === run.id;
+                    const reportHref = `/dqa-score?runId=${encodeURIComponent(run.id)}`;
+                    const purposeLabel =
+                      run.check_purpose === "field_survey"
+                        ? "Agent payments"
+                        : "Analysis only";
                     return (
-                      <tr key={run.id}>
+                      <tr
+                        key={run.id}
+                        className="history-clickable-row"
+                        onClick={() => router.push(reportHref)}
+                      >
                         <td>
                           <div className="history-name-row">
                             <span className="key-cell">{run.project_name}</span>
-                            {isClosed && (
-                              <span className="status-closed-pill">Closed</span>
-                            )}
                             {hasApproval && (
                               <span className="history-audit-pill">Approval saved</span>
                             )}
                           </div>
                           <div className="agent-cell">
+                            {purposeLabel} ·{" "}
                             {run.column_mapping?.sheet_name
-                              ? `Sheet: ${run.column_mapping.sheet_name} | `
+                              ? `Sheet: ${run.column_mapping.sheet_name} · `
                               : ""}
                             Key: {run.column_mapping?.unique_key_column || run.unique_key_field}
                           </div>
                         </td>
-                        <td className="agent-cell tabular-nums">
+                        <td className="agent-cell tabular-nums" style={{ whiteSpace: "nowrap" }}>
                           {new Date(run.created_at).toLocaleDateString("en-GB", {
                             day: "2-digit",
                             month: "short",
                             year: "numeric",
                           })}
                         </td>
-                        <td className="agent-cell">
-                          {run.check_purpose === "field_survey"
-                            ? "Agent payments"
-                            : "Analysis only"}
-                        </td>
-                        <td className="row-num-cell">
+                        <td className="row-num-cell" style={{ whiteSpace: "nowrap" }}>
                           {run.clean_rows} / {run.total_rows}
                         </td>
-                        <td className="key-cell">
-                          {Number(run.readiness_score).toFixed(1)}%
+                        <td className="history-score-cell">
+                          <div className="history-score-pair">
+                            <span className="key-cell tabular-nums">
+                              {Number(run.readiness_score).toFixed(1)}%
+                            </span>
+                            <GateBadge score={run.readiness_score} />
+                          </div>
                         </td>
-                        <td>
-                          <GateBadge score={run.readiness_score} />
+                        <td className="history-status-cell">
+                          {isClosed ? (
+                            <span className="status-closed-pill">Closed</span>
+                          ) : (
+                            <span className="history-active-pill">Active</span>
+                          )}
                         </td>
-                        <td>
+                        <td
+                          className="history-actions-td"
+                          onClick={(e) => e.stopPropagation()}
+                        >
                           <div className="history-row-actions">
-                            {!isConfirming ? (
-                              <>
-                                <Link
-                                  href={`/dqa-score?runId=${encodeURIComponent(run.id)}`}
-                                  className="secondary-btn"
-                                >
-                                  Open →
-                                </Link>
-                                <Link
-                                  href={`/check-data?runId=${encodeURIComponent(run.id)}`}
-                                  className="neutral-btn"
-                                >
-                                  Settings
-                                </Link>
-                                <button
-                                  type="button"
-                                  className="neutral-btn"
-                                  disabled={togglingId === run.id}
-                                  onClick={() => handleToggleStatus(run)}
-                                >
-                                  {togglingId === run.id
-                                    ? "Saving..."
-                                    : isClosed
-                                      ? "Reopen"
-                                      : "Close"}
-                                </button>
-                                {isClosed && !hasApproval && (
+                            <Link href={reportHref} className="secondary-btn">
+                              View →
+                            </Link>
+
+                            <div className="history-more-wrap">
+                              <button
+                                type="button"
+                                className={`neutral-btn history-more-btn ${isMenuOpen ? "is-open" : ""}`}
+                                aria-label={`More actions for ${run.project_name}`}
+                                aria-expanded={isMenuOpen}
+                                onClick={() => {
+                                  setConfirmDeleteId(null);
+                                  setOpenMenuId((cur) => (cur === run.id ? null : run.id));
+                                }}
+                              >
+                                ⋯
+                              </button>
+
+                              {isMenuOpen && (
+                                <div className={`history-more-menu ${openUpward ? "is-up" : ""}`} role="menu">
+                                  <Link
+                                    href={`/check-data?runId=${encodeURIComponent(run.id)}`}
+                                    className="history-more-item"
+                                    role="menuitem"
+                                    onClick={() => setOpenMenuId(null)}
+                                  >
+                                    Settings
+                                  </Link>
+
                                   <button
                                     type="button"
-                                    className="history-delete-btn"
-                                    onClick={() => setConfirmDeleteId(run.id)}
+                                    role="menuitem"
+                                    className={`history-more-item ${isClosed ? "is-copper" : ""}`}
+                                    disabled={togglingId === run.id}
+                                    onClick={() => handleToggleStatus(run)}
                                   >
-                                    Delete
+                                    {togglingId === run.id
+                                      ? "Saving..."
+                                      : isClosed
+                                        ? "Reopen"
+                                        : "Close"}
                                   </button>
-                                )}
-                              </>
-                            ) : (
-                              <>
-                                <button
-                                  type="button"
-                                  className="history-delete-btn"
-                                  disabled={deletingId === run.id}
-                                  onClick={() => handlePermanentDelete(run)}
-                                >
-                                  {deletingId === run.id ? "Deleting..." : "Confirm delete"}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="neutral-btn"
-                                  disabled={deletingId === run.id}
-                                  onClick={() => setConfirmDeleteId(null)}
-                                >
-                                  Cancel
-                                </button>
-                              </>
-                            )}
+
+                                  {isClosed && !hasApproval && (
+                                    <>
+                                      <div className="history-more-sep" />
+                                      {!isConfirming ? (
+                                        <button
+                                          type="button"
+                                          role="menuitem"
+                                          className="history-more-item is-danger"
+                                          onClick={() => setConfirmDeleteId(run.id)}
+                                        >
+                                          Delete
+                                        </button>
+                                      ) : (
+                                        <>
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            className="history-more-item is-danger"
+                                            disabled={deletingId === run.id}
+                                            onClick={() => handlePermanentDelete(run)}
+                                          >
+                                            {deletingId === run.id
+                                              ? "Deleting..."
+                                              : "Confirm delete"}
+                                          </button>
+                                          <button
+                                            type="button"
+                                            role="menuitem"
+                                            className="history-more-item"
+                                            disabled={deletingId === run.id}
+                                            onClick={() => setConfirmDeleteId(null)}
+                                          >
+                                            Cancel
+                                          </button>
+                                        </>
+                                      )}
+                                    </>
+                                  )}
+                                </div>
+                              )}
+                            </div>
                           </div>
                         </td>
                       </tr>
