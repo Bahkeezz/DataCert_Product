@@ -3,6 +3,7 @@
 import Link from "next/link";
 import ExportMenu from "../../components/ExportMenu";
 import RefreshButton from "../../components/RefreshButton";
+import RunSwitcherPopover from "../../components/RunSwitcherPopover";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   buildAgentErrorMessage,
@@ -32,6 +33,19 @@ const PRESET_REASONS = [
   "Within acceptable field tolerance (non-critical)",
   "Confirmed clean / corrected in master dataset",
 ];
+
+function formatSyncAgo(value) {
+  if (!value) return "";
+  const then = new Date(value).getTime();
+  if (Number.isNaN(then)) return "";
+  const mins = Math.max(0, Math.round((Date.now() - then) / 60000));
+  if (mins < 1) return "Synced just now";
+  if (mins < 60) return `Synced ${mins}m ago`;
+  const hrs = Math.round(mins / 60);
+  if (hrs < 24) return `Synced ${hrs} hr${hrs === 1 ? "" : "s"} ago`;
+  const days = Math.round(hrs / 24);
+  return `Synced ${days} day${days === 1 ? "" : "s"} ago`;
+}
 
 const LEGACY_REMOVED_CODES = new Set(["BACK_TO_BACK", "IMPOSSIBLE_TRAVEL"]);
 
@@ -496,32 +510,64 @@ export default function ClearanceReportPage() {
     );
   }
 
+  function renderPageHeader() {
+    const syncText = formatSyncAgo(activeRun.last_synced_at || activeRun.created_at);
+    const qualityScoreHref = `/dqa-score?runId=${activeRun.id}&tab=${encodeURIComponent(
+      returnTab || "overview"
+    )}`;
+    return (
+      <div className="clr-header-wrap no-print">
+        <nav className="fcx-crumbs" aria-label="Breadcrumb">
+          <Link href={qualityScoreHref}>Quality Score</Link>
+          <span aria-hidden="true">/</span>
+          <span>{activeRun.project_name}</span>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">Approve Payments</span>
+        </nav>
+
+        <div className="dqs-topbar">
+          <div>
+            <h1 className="fcx-title">Approve Payments</h1>
+            <p className="clr-subtitle tabular-nums">
+              {activeRun.project_name} · {Number(activeRun.readiness_score).toFixed(1)}% score
+              {syncText ? ` · ${syncText}` : ""}
+            </p>
+          </div>
+
+          <div className="action-bar">
+            <RunSwitcherPopover
+              runs={recentRuns}
+              activeRunId={activeRun.id}
+              onSelectRun={(runId) => {
+                setSelectedAgentForReport(null);
+                setReplaceAgentId("");
+                setClearTarget(null);
+                setFeedbackMsg("");
+                loadClearance(runId);
+              }}
+            />
+            <RefreshButton
+              run={activeRun}
+              hideTimestamp
+              onRefreshed={(data) => {
+                setFeedbackMsg(data.message || "Refreshed.");
+                loadClearance(activeRun.id);
+              }}
+              onError={(msg) => setErrorMessage(msg)}
+            />
+            <Link href={qualityScoreHref} className="neutral-btn dqs-action-btn">
+              ← Quality Score
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (!hasMappedAgents) {
     return (
       <main id="main-content" className="workspace-stack" tabIndex={-1}>
-        <div className="page-intro">
-          <div>
-            <h1 className="page-heading">Approve Payments</h1>
-            <p className="page-tagline">
-              {activeRun.project_name} · Score:{" "}
-              {Number(activeRun.readiness_score).toFixed(1)}%
-            </p>
-          </div>
-          {recentRuns.length > 1 && (
-            <select
-              aria-label="Choose which check to work on"
-              className="run-switcher-select"
-              value={activeRun.id}
-              onChange={(e) => loadClearance(e.target.value)}
-            >
-              {recentRuns.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.project_name} ({Number(r.readiness_score).toFixed(1)}%)
-                </option>
-              ))}
-            </select>
-          )}
-        </div>
+        {renderPageHeader()}
 
         <section className="saas-card empty-state-box">
           <h2 className="card-subheading">No agents in this data</h2>
@@ -567,48 +613,7 @@ export default function ClearanceReportPage() {
 
   return (
     <main id="main-content" className="workspace-stack" tabIndex={-1}>
-      <div className="results-topbar no-print">
-        <div className="clearance-title-group">
-          <Link
-            href={`/dqa-score?runId=${activeRun.id}&tab=${encodeURIComponent(returnTab || "overview")}`}
-            className="neutral-btn clearance-back-btn"
-          >
-            &lt;- Back to Quality Score
-          </Link>
-          <div>
-            <h1 className="page-heading">Approve Payments</h1>
-          </div>
-        </div>
-
-        <div className="action-bar">
-          <RefreshButton
-            run={activeRun}
-            onRefreshed={(data) => {
-              setFeedbackMsg(data.message || "Refreshed.");
-              loadClearance(activeRun.id);
-            }}
-            onError={(msg) => setErrorMessage(msg)}
-          />
-          <select
-            aria-label="Choose which check to work on"
-            className="run-switcher-select"
-            value={activeRun.id}
-            onChange={(e) => {
-              setSelectedAgentForReport(null);
-              setReplaceAgentId("");
-              setClearTarget(null);
-              setFeedbackMsg("");
-              loadClearance(e.target.value);
-            }}
-          >
-            {recentRuns.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.project_name} ({Number(r.readiness_score).toFixed(1)}%)
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+      {renderPageHeader()}
 
       {/* Summary KPI cards + Instant Export / Share bar */}
       <section className="clr-summary-grid no-print" aria-label="Payment clearance summary">

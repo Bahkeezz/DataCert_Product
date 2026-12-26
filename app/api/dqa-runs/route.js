@@ -88,11 +88,145 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const requestedRunId = searchParams.get("runId");
     const settingsOnly = searchParams.get("settingsOnly") === "1";
+    const historyMode = searchParams.get("history") === "1";
     if (requestedRunId && !isValidUuid(requestedRunId)) {
       return NextResponse.json(
         { error: "Invalid runId parameter." },
         { status: 400 }
       );
+    }
+
+    if (historyMode) {
+      const page = Math.max(1, Number.parseInt(searchParams.get("page") || "1", 10) || 1);
+      const pageSize = Math.min(
+        100,
+        Math.max(1, Number.parseInt(searchParams.get("pageSize") || "25", 10) || 25)
+      );
+      const offset = (page - 1) * pageSize;
+      const modeParam = String(searchParams.get("mode") || "all");
+      const statusParam = String(searchParams.get("status") || "all");
+      const q = String(searchParams.get("q") || "").trim();
+      const likeQ = q ? `%${q}%` : "";
+
+      const modeFilter =
+        modeParam === "field_survey" || modeParam === "general_dataset"
+          ? modeParam
+          : null;
+      const closedFilter =
+        statusParam === "closed" ? true : statusParam === "active" ? false : null;
+
+      let approvalSupport = true;
+      try {
+        await sql`SELECT 1 FROM clearance_approvals LIMIT 1`;
+      } catch {
+        approvalSupport = false;
+      }
+
+      const [countsRows, filteredCountRows, rows] = await Promise.all([
+        sql`
+          SELECT
+            COUNT(*)::int AS all_count,
+            COUNT(*) FILTER (WHERE check_purpose = 'field_survey')::int AS field_count,
+            COUNT(*) FILTER (WHERE check_purpose = 'general_dataset')::int AS general_count,
+            COUNT(*) FILTER (WHERE COALESCE((column_mapping->>'is_closed')::boolean, false) = false)::int AS active_count,
+            COUNT(*) FILTER (WHERE COALESCE((column_mapping->>'is_closed')::boolean, false) = true)::int AS closed_count
+          FROM dqa_runs
+          WHERE user_id = ${user.id}::uuid
+        `,
+        sql`
+          SELECT COUNT(*)::int AS total
+          FROM dqa_runs
+          WHERE user_id = ${user.id}::uuid
+            AND (${modeFilter}::text IS NULL OR check_purpose = ${modeFilter})
+            AND (${closedFilter}::boolean IS NULL OR COALESCE((column_mapping->>'is_closed')::boolean, false) = ${closedFilter})
+            AND (
+              ${likeQ} = ''
+              OR project_name ILIKE ${likeQ}
+              OR source_platform ILIKE ${likeQ}
+              OR COALESCE(column_mapping->>'unique_key_column', unique_key_field) ILIKE ${likeQ}
+            )
+        `,
+        approvalSupport
+          ? sql`
+              SELECT
+                r.id,
+                r.project_name,
+                r.check_purpose,
+                r.source_type,
+                r.source_platform,
+                r.scoring_mode,
+                r.unique_key_field,
+                (r.column_mapping - 'field_points' - 'row_areas' - 'cleanup') AS column_mapping,
+                r.total_rows,
+                r.clean_rows,
+                r.flagged_rows_count,
+                r.readiness_score,
+                r.gate_status,
+                r.last_synced_at,
+                r.created_at,
+                EXISTS (
+                  SELECT 1 FROM clearance_approvals ca WHERE ca.run_id = r.id
+                ) AS has_approval
+              FROM dqa_runs r
+              WHERE r.user_id = ${user.id}::uuid
+                AND (${modeFilter}::text IS NULL OR r.check_purpose = ${modeFilter})
+                AND (${closedFilter}::boolean IS NULL OR COALESCE((r.column_mapping->>'is_closed')::boolean, false) = ${closedFilter})
+                AND (
+                  ${likeQ} = ''
+                  OR r.project_name ILIKE ${likeQ}
+                  OR r.source_platform ILIKE ${likeQ}
+                  OR COALESCE(r.column_mapping->>'unique_key_column', r.unique_key_field) ILIKE ${likeQ}
+                )
+              ORDER BY r.created_at DESC
+              LIMIT ${pageSize} OFFSET ${offset}
+            `
+          : sql`
+              SELECT
+                id,
+                project_name,
+                check_purpose,
+                source_type,
+                source_platform,
+                scoring_mode,
+                unique_key_field,
+                (column_mapping - 'field_points' - 'row_areas' - 'cleanup') AS column_mapping,
+                total_rows,
+                clean_rows,
+                flagged_rows_count,
+                readiness_score,
+                gate_status,
+                last_synced_at,
+                created_at,
+                false AS has_approval
+              FROM dqa_runs
+              WHERE user_id = ${user.id}::uuid
+                AND (${modeFilter}::text IS NULL OR check_purpose = ${modeFilter})
+                AND (${closedFilter}::boolean IS NULL OR COALESCE((column_mapping->>'is_closed')::boolean, false) = ${closedFilter})
+                AND (
+                  ${likeQ} = ''
+                  OR project_name ILIKE ${likeQ}
+                  OR source_platform ILIKE ${likeQ}
+                  OR COALESCE(column_mapping->>'unique_key_column', unique_key_field) ILIKE ${likeQ}
+                )
+              ORDER BY created_at DESC
+              LIMIT ${pageSize} OFFSET ${offset}
+            `,
+      ]);
+
+      const c = countsRows[0] || {};
+      return NextResponse.json({
+        runs: rows,
+        totalFiltered: filteredCountRows[0]?.total || 0,
+        page,
+        pageSize,
+        counts: {
+          all: c.all_count || 0,
+          field_survey: c.field_count || 0,
+          general_dataset: c.general_count || 0,
+          active: c.active_count || 0,
+          closed: c.closed_count || 0,
+        },
+      });
     }
 
     if (settingsOnly) {
