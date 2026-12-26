@@ -637,26 +637,11 @@ export default function ClearanceReportPage() {
             Dataset score: {Number(activeRun.readiness_score).toFixed(1)}%
           </span>
         </div>
-
-        <div className="clr-stat-card">
-          <span className="clr-stat-label">Approver</span>
-          <strong className="clr-stat-value clr-stat-name">
-            {approverName || "Account user"}
-          </strong>
-          <span className="clr-stat-sub">
-            {approval?.me_approved_at
-              ? `Last shared ${formatDateTime(approval.me_approved_at)}`
-              : "Ready to export or email"}
-          </span>
-        </div>
       </section>
 
       <div className="clr-export-strip no-print">
         <div className="clr-export-left">
           <strong>Share or download payment list</strong>
-          <span>
-            Export Excel or PDF immediately, or email a summary link to Finance or a superior.
-          </span>
         </div>
         <div className="action-bar">
           <a

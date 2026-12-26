@@ -8,7 +8,7 @@
 | **Voice (3 Do lines)** | 1. **Do** use plain, direct sentences that explain what is wrong and how to fix it.<br>2. **Do** show exact numbers and row-level proof behind every score or warning.<br>3. **Do** speak calmly and respectfully, like a helpful M&E colleague. |
 | **Voice (3 Don't lines)** | 1. **Don't** use heavy technical jargon without a plain explanation.<br>2. **Don't** blame or scold field agents in error messages.<br>3. **Don't** use vague errors like "Something went wrong" or hype words. |
 | **Final product name and reason** | **DataCert.** Short, easy to remember, and clearly communicates certifying that field survey data is verified and ready for analysis and payment clearance. |
-| **Logo direction** | Clean bold wordmark **"DataCert"** in Poppins Bold (`#0F172A` & `#206542` Forest Green) with a checkmark-shield icon in Forest Green (`#206542` / `#184D32`) and Olive accent (`#B3C03E`), paired with [`design/logo.svg`](logo.svg). |
+| **Logo direction** | Clean bold wordmark **"DataCert"** in Montserrat Bold (`#163020` Dark Pine & `#C86D3B` Circuit Copper) with a checkmark-shield icon in Dark Pine (`#163020` / `#0F2217`) and Circuit Copper accent (`#C86D3B`), paired with [`design/logo.svg`](logo.svg). |
 
 ## Name Checks
 
@@ -25,30 +25,31 @@
 
 | Role | Hex | CSS Token | Notes |
 | :--- | :--- | :--- | :--- |
-| **Primary** | `#206542` | `--color-primary` | DataCert Forest Green for headings, brand mark, and primary buttons (hover: `#184D32`) |
-| **Accent** | `#B3C03E` | `--color-accent` | Olive Green for subtle indicators, shield outline, and accent highlights (never small text on white) |
-| **Background** | `#F8FAFC` | `--color-bg` | Clean light slate page background |
-| **Surface** | `#FFFFFF` | `--color-surface` | Card, table, and form input surface |
-| **Border** | `#E2E8F0` | `--color-border` | Crisp hairline structural border for cards, tables, and inputs (strong: `#CBD5E1`) |
-| **Text** | `#0F172A` | `--color-text` | Primary body copy and labels (Muted: `#475569` / `--color-text-muted`) |
-| **Success** | `#15803D` | `--color-success` | Certified / Green gate status text and icon (paired with `#DCFCE7` tint and label) |
-| **Warning** | `#B45309` | `--color-warning` | Needs review / Amber gate status text and icon (paired with `#FEF3C7` tint and label) |
+| **Primary (Dark Pine)** | `#163020` | `--color-primary` | Headings, primary text, nav, dark surfaces (hover: `#0F2217`) |
+| **Secondary (Circuit Copper)** | `#C86D3B` | `--color-secondary` | CTAs, active highlights, accents (hover: `#AD5B2E`) |
+| **Accent (Sage Moss)** | `#739072` | `--color-accent` | Badges, tags, secondary elements (safe ink on white: `#4A6349`) |
+| **Background (Warm Alabaster)** | `#F4F3EE` | `--color-bg` | Main canvas background |
+| **Surface** | `#FFFFFF` | `--color-surface` | Elevated cards, tables, and form input surfaces |
+| **Border/Neutral (Warm Stone)** | `#D6D3C7` | `--color-border` | Dividers, card borders, subtle lines (strong: `#BFBBAE`) |
+| **Text** | `#163020` | `--color-text` | Primary body copy and labels (Muted: `#4E5F53` / `--color-text-muted`) |
+| **Success** | `#163020` | `--color-success` | Certified / Green gate status text and icon (paired with `#EBF0EA` tint and label) |
+| **Warning** | `#C86D3B` | `--color-warning` | Needs review / Copper gate status text and icon (paired with `#F9EDE6` tint and label) |
 | **Error** | `#B91C1C` | `--color-error` | Flagged error / Red gate status text and icon (paired with `#FEE2E2` tint and label) |
 
 ### Contrast Checks
 
 | Element | Foreground | Background | Ratio | Status and Notes |
 | :--- | :--- | :--- | :--- | :--- |
-| **Body** | `#0F172A` | `#F8FAFC` | `17.16:1` | **Pass** (exceeds WCAG AA `4.5:1`) |
-| **Heading** | `#206542` | `#F8FAFC` | `6.66:1` | **Pass** (exceeds WCAG AA `4.5:1`) |
-| **Button** | `#FFFFFF` | `#206542` | `6.96:1` | **Pass** (exceeds WCAG AA `4.5:1`) |
-| **Error** | `#B91C1C` | `#F8FAFC` | `6.18:1` | **Pass** (exceeds WCAG AA `4.5:1`) |
+| **Body / Heading** | `#163020` | `#F4F3EE` | `12.55:1` | **Pass** (exceeds WCAG AA `4.5:1`) |
+| **Dark Pine Button** | `#FFFFFF` | `#163020` | `13.94:1` | **Pass** (exceeds WCAG AA `4.5:1`) |
+| **Copper CTA** | `#FFFFFF` | `#C86D3B` | `3.63:1` | **Pass** for bold/large UI text (≥ 14px bold / 18px) |
+| **Error** | `#B91C1C` | `#F4F3EE` | `5.83:1` | **Pass** (exceeds WCAG AA `4.5:1`) |
 
 ### Typography
 
 | Property | Specification | CSS Tokens |
 | :--- | :--- | :--- |
-| **Font family** | Poppins (Google Fonts), fallback `system-ui, -apple-system, sans-serif` (with `tabular-nums` for numbers) | `--font-heading`, `--font-body` |
+| **Font family** | Montserrat (Google Fonts), fallback `system-ui, -apple-system, sans-serif` (with `tabular-nums` for numbers) | `--font-heading`, `--font-body` |
 | **Weights** | `400` (Regular), `500` (Medium), `600` (SemiBold), `700` (Bold) | Standard semantic weights |
 | **Body size and line-height** | Body `16px`, line-height `1.5` (headings line-height `1.25`) | `--text-md`, `--leading-normal`, `--leading-tight` |
 | **Type scale** | `12, 14, 16, 20, 24, 32, 40 px` | `--text-xs` to `--text-3xl` |

@@ -1,28 +1,31 @@
 :root {
   /* DataCert Brand & Neutral Colours */
-  --color-primary: #206542;
-  --color-primary-hover: #184D32;
-  --color-primary-tint: #ECFDF5;
-  --color-accent: #B3C03E;
-  --color-bg: #F8FAFC;
+  --color-primary: #163020;
+  --color-primary-hover: #0F2217;
+  --color-primary-tint: #E7EDE8;
+  --color-secondary: #C86D3B;
+  --color-secondary-hover: #AD5B2E;
+  --color-secondary-tint: #F9EDE6;
+  --color-accent: #739072;
+  --color-bg: #F4F3EE;
   --color-surface: #FFFFFF;
-  --color-border: #E2E8F0;
-  --color-border-strong: #CBD5E1;
-  --color-text: #0F172A;
-  --color-text-muted: #475569;
+  --color-border: #D6D3C7;
+  --color-border-strong: #BFBBAE;
+  --color-text: #163020;
+  --color-text-muted: #4E5F53;
   --color-on-primary: #FFFFFF;
 
   /* Status Colours (always pair with words or icons) */
-  --color-success: #15803D;
-  --color-success-bg: #DCFCE7;
-  --color-warning: #B45309;
-  --color-warning-bg: #FEF3C7;
+  --color-success: #163020;
+  --color-success-bg: #EBF0EA;
+  --color-warning: #C86D3B;
+  --color-warning-bg: #F9EDE6;
   --color-error: #B91C1C;
   --color-error-bg: #FEE2E2;
 
   /* Typography */
-  --font-heading: "Poppins", system-ui, -apple-system, sans-serif;
-  --font-body: "Poppins", system-ui, -apple-system, sans-serif;
+  --font-heading: "Montserrat", system-ui, -apple-system, sans-serif;
+  --font-body: "Montserrat", system-ui, -apple-system, sans-serif;
   --text-xs: 12px;
   --text-sm: 14px;
   --text-md: 16px;
@@ -49,6 +52,6 @@
   --radius-full: 9999px;
   --shadow-card: 0 1px 3px rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.02);
   --shadow-hover: 0 6px 16px rgba(15, 23, 42, 0.06);
-  --focus-ring: 2px solid #206542;
+  --focus-ring: 2px solid #163020;
   --transition-fast: 150ms ease;
 }

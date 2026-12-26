@@ -52,7 +52,7 @@ function Icon({ name, size = 18 }) {
           <path d="M14 2v5h5" />
           <circle cx="10" cy="11.5" r="1.8" />
           <path d="M7.5 16.5c.4-1.6 1.4-2.4 2.5-2.4s2.1.8 2.5 2.4" />
-          <circle cx="16.5" cy="16.5" r="3.6" fill="#F8FAFC" />
+          <circle cx="16.5" cy="16.5" r="3.6" fill="#F4F3EE" />
           <path d="M15.4 16.5h2.2" />
         </svg>
       );

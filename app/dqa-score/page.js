@@ -135,6 +135,7 @@ export default function DqaScoreDashboardPage() {
 
   const [activeSubTab, setActiveSubTab] = useState("overview");
   const [selectedAgentId, setSelectedAgentId] = useState(null);
+  const [issueDimensionFilter, setIssueDimensionFilter] = useState("all");
   const [flaggedStatusFilter, setFlaggedStatusFilter] = useState("all"); // "all" | "flagged" | "review"
   const [flaggedSearch, setFlaggedSearch] = useState("");
   const [flaggedPage, setFlaggedPage] = useState(1);
@@ -604,6 +605,34 @@ export default function DqaScoreDashboardPage() {
         : null,
     [flaggedAgentGroups, selectedAgentId]
   );
+
+  const selectedAgentDimensionGroups = useMemo(
+    () =>
+      selectedAgentGroup
+        ? groupFlagsByDimension(selectedAgentGroup.open_flags)
+        : [],
+    [selectedAgentGroup]
+  );
+
+  const activeIssueDimensionFilter =
+    issueDimensionFilter === "all" ||
+    selectedAgentDimensionGroups.some((g) => g.dimension === issueDimensionFilter)
+      ? issueDimensionFilter
+      : "all";
+
+  const visibleAgentDimensionGroups = useMemo(
+    () =>
+      activeIssueDimensionFilter === "all"
+        ? selectedAgentDimensionGroups
+        : selectedAgentDimensionGroups.filter(
+            (g) => g.dimension === activeIssueDimensionFilter
+          ),
+    [selectedAgentDimensionGroups, activeIssueDimensionFilter]
+  );
+
+  useEffect(() => {
+    setIssueDimensionFilter("all");
+  }, [selectedAgentId]);
 
   const selectedAgentIndex = selectedAgentGroup
     ? filteredFlaggedGroups.findIndex((g) => g.agent_id === selectedAgentGroup.agent_id)
@@ -2043,43 +2072,21 @@ export default function DqaScoreDashboardPage() {
       )}
 
       {/* TAB 2: Flagged Agents + Breakdown + Manual Clear + Bulk Actions */}
-      {activeSubTab === "flagged_agents" && (
+      {activeSubTab === "flagged_agents" && (() => {
+        const flaggedExportItems = [
+          {
+            label: "Download all error lists (CSV)",
+            icon: "csv",
+            onSelect: handleBulkDownloadAllFlaggedCsv,
+          },
+          {
+            label: "Download Excel",
+            icon: "excel",
+            href: `/api/dqa-runs/${activeRun.id}/excel`,
+          },
+        ];
+        return (
         <div className="workspace-stack">
-          {/* Export Actions Bar */}
-          {(hasMappedAgents ? flaggedAgentGroups.length > 0 : openFlags.length > 0) && (
-            <section className="saas-card no-print" aria-label="Export options for flagged issues">
-              <div className="results-topbar">
-                <div>
-                  <h2 className="card-subheading">
-                    {hasMappedAgents
-                      ? `${flaggedAgentGroups.length} need fixing`
-                      : `${openFlags.length} issues need fixing`}
-                  </h2>
-                  <p className="page-tagline">
-                    Export error lists, update the data in your connected source,
-                    and click Refresh above to pull the latest changes.
-                  </p>
-                </div>
-                <div className="action-bar">
-                  <ExportMenu
-                    items={[
-                      {
-                        label: "Download all error lists (CSV)",
-                        icon: "csv",
-                        onSelect: handleBulkDownloadAllFlaggedCsv,
-                      },
-                      {
-                        label: "Download Excel",
-                        icon: "excel",
-                        href: `/api/dqa-runs/${activeRun.id}/excel`,
-                      },
-                    ]}
-                  />
-                </div>
-              </div>
-            </section>
-          )}
-
           {(hasMappedAgents ? flaggedAgentGroups.length === 0 : openFlags.length === 0) ? (
             <section className="saas-card">
               <div className="clean-audit-banner">
@@ -2095,21 +2102,21 @@ export default function DqaScoreDashboardPage() {
                   <h2 className="card-subheading">
                     Flagged Rows ({filteredFlaggedRows.length})
                   </h2>
-                  <span className="page-tagline">
-                    Review each row issue or mark acceptable exceptions as OK
-                  </span>
                 </div>
-                <input
-                  type="search"
-                  className="saas-input dqs-search-input"
-                  aria-label="Search flagged rows by row number, record ID, dimension, or issue"
-                  placeholder="Search row #, ID, dimension, or issue..."
-                  value={flaggedSearch}
-                  onChange={(e) => {
-                    setFlaggedSearch(e.target.value);
-                    setFlaggedPage(1);
-                  }}
-                />
+                <div className="dqs-flagged-controls">
+                  <input
+                    type="search"
+                    className="saas-input dqs-search-input"
+                    aria-label="Search flagged rows by row number, record ID, dimension, or issue"
+                    placeholder="Search row #, ID, dimension, or issue..."
+                    value={flaggedSearch}
+                    onChange={(e) => {
+                      setFlaggedSearch(e.target.value);
+                      setFlaggedPage(1);
+                    }}
+                  />
+                  <ExportMenu items={flaggedExportItems} />
+                </div>
               </div>
 
               {clearTarget?.mode === "row" && renderManualClearForm("manual-clear-box no-print")}
@@ -2213,9 +2220,6 @@ export default function DqaScoreDashboardPage() {
                     <h2 className="card-subheading">
                       Flagged Summary ({filteredFlaggedGroups.length})
                     </h2>
-                    <span className="page-tagline">
-                      Click View issues on any row to inspect details immediately
-                    </span>
                   </div>
                   <div className="dqs-flagged-controls">
                     <div className="slicer-pills" role="group" aria-label="Filter flagged summary by status">
@@ -2248,6 +2252,7 @@ export default function DqaScoreDashboardPage() {
                         setFlaggedPage(1);
                       }}
                     />
+                    <ExportMenu items={flaggedExportItems} />
                   </div>
                 </div>
 
@@ -2650,9 +2655,46 @@ export default function DqaScoreDashboardPage() {
                       {/* Manual Clear Form (Whole group or Single Row) */}
                       {renderManualClearForm()}
 
+                      {selectedAgentDimensionGroups.length > 1 && (
+                        <div
+                          className="slicer-pills no-print"
+                          role="group"
+                          aria-label="Filter issues by dimension"
+                          style={{ marginBottom: "14px" }}
+                        >
+                          <button
+                            type="button"
+                            className={`slicer-pill ${
+                              activeIssueDimensionFilter === "all"
+                                ? "slicer-pill-active"
+                                : ""
+                            }`}
+                            onClick={() => setIssueDimensionFilter("all")}
+                          >
+                            All ({selectedAgentGroup.open_flags.length})
+                          </button>
+                          {selectedAgentDimensionGroups.map((dimGroup) => (
+                            <button
+                              key={dimGroup.dimension}
+                              type="button"
+                              className={`slicer-pill ${
+                                activeIssueDimensionFilter === dimGroup.dimension
+                                  ? "slicer-pill-active"
+                                  : ""
+                              }`}
+                              onClick={() =>
+                                setIssueDimensionFilter(dimGroup.dimension)
+                              }
+                            >
+                              {dimGroup.label} ({dimGroup.rows.length})
+                            </button>
+                          ))}
+                        </div>
+                      )}
+
                       {/* Dimension-Grouped Error Sections */}
                       <div className="dim-breakdown-stack">
-                        {groupFlagsByDimension(selectedAgentGroup.open_flags).map(
+                        {visibleAgentDimensionGroups.map(
                           (dimGroup) => (
                             <div
                               key={dimGroup.dimension}
@@ -2721,7 +2763,8 @@ export default function DqaScoreDashboardPage() {
             </>
           )}
         </div>
-      )}
+        );
+      })()}
 
       {/* TAB 3: Cleared / Passed Agents & Rows */}
       {activeSubTab === "cleared_agents" && (
