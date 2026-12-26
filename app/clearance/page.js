@@ -890,6 +890,7 @@ export default function ClearanceReportPage() {
                             triggerIcon={null}
                             triggerClassName="neutral-btn row-actions-btn history-more-btn"
                             floating
+                            showCaret={false}
                             items={[
                               {
                                 label: ag.open_issue_count > 0 ? "View issues" : "View details",

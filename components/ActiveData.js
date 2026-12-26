@@ -207,7 +207,7 @@ export default function ActiveData({ live = [], onRefreshList }) {
                           href={`/dqa-score?runId=${encodeURIComponent(run.id)}`}
                           className="ld-open-btn"
                         >
-                          Open score -&gt;
+                          Open score
                         </Link>
                         <button
                           type="button"

@@ -630,7 +630,7 @@ export default function FormCheckerPage() {
                                 className="ld-open-btn"
                                 onClick={() => openReport(fc)}
                               >
-                                View report -&gt;
+                                View report
                               </button>
                               <button
                                 type="button"

@@ -81,6 +81,7 @@ export default function ExportMenu({
   triggerClassName = "secondary-btn",
   ariaLabel,
   floating = false, // position the list on screen so table scroll areas don't clip it
+  showCaret = true,
 }) {
   const [open, setOpen] = useState(false);
   const [floatStyle, setFloatStyle] = useState(null);
@@ -101,21 +102,29 @@ export default function ExportMenu({
     document.addEventListener("pointerdown", onPointerDown);
     let onScroll = null;
     let rafId = null;
-    if (floating && buttonRef.current) {
+    function updatePosition() {
+      if (!buttonRef.current) return;
       const r = buttonRef.current.getBoundingClientRect();
+      if (r.bottom < 0 || r.top > window.innerHeight) {
+        setOpen(false);
+        return;
+      }
       const menuHeight = 44 * items.length + 16;
       const openUp = r.bottom + menuHeight + 8 > window.innerHeight && r.top > menuHeight;
       setFloatStyle({
         position: "fixed",
         right: Math.max(8, window.innerWidth - r.right),
-        top: openUp ? undefined : r.bottom + 6,
-        bottom: openUp ? window.innerHeight - r.top + 6 : undefined,
+        top: openUp ? "auto" : r.bottom + 6,
+        bottom: openUp ? window.innerHeight - r.top + 6 : "auto",
         maxHeight: "calc(100vh - 16px)",
         overflowY: "auto",
       });
+    }
+    if (floating && buttonRef.current) {
+      updatePosition();
       onScroll = (e) => {
         if (e?.target && wrapRef.current?.contains(e.target)) return;
-        setOpen(false);
+        updatePosition();
       };
       rafId = requestAnimationFrame(() => {
         window.addEventListener("scroll", onScroll, true);
@@ -197,20 +206,22 @@ export default function ExportMenu({
           </svg>
         )}
         <span>{label}</span>
-        <svg
-          className="export-menu-caret"
-          width="12"
-          height="12"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <polyline points="6 9 12 15 18 9" />
-        </svg>
+        {showCaret && (
+          <svg
+            className="export-menu-caret"
+            width="12"
+            height="12"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <polyline points="6 9 12 15 18 9" />
+          </svg>
+        )}
       </button>
 
       {open && (
