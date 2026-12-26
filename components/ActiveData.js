@@ -127,12 +127,12 @@ export default function ActiveData({ live = [], onRefreshList }) {
 
   return (
     <section className="ld-section" aria-labelledby="active-data-title">
-      <div className="ld-tabs">
-        <div id="active-data-title" className="ld-tab ld-tab-active">
+      <div className="ld-section-head">
+        <h2 id="active-data-title" className="ld-section-title">
           <span className="active-data-dot" aria-hidden="true" />
           <span>Live datasets</span>
-          <span className="ld-tab-count">{live.length} active</span>
-        </div>
+        </h2>
+        <span className="ld-tab-count">{live.length} active</span>
       </div>
 
       {notice && (

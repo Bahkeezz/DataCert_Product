@@ -684,16 +684,16 @@ export default function ClearanceReportPage() {
           <div className="action-bar">
             <button
               type="button"
-              className="link-inline-btn"
+              className="neutral-btn"
               onClick={() => copyText("shareLinkInline", shareUrl)}
             >
               {copiedKey === "shareLinkInline" ? "Copied!" : "Copy share link"}
             </button>
             <Link
               href={`/approval/${approval.share_token}?stage=finance`}
-              className="link-inline-btn"
+              className="secondary-btn"
             >
-              Open share page
+              Open share page →
             </Link>
           </div>
         </div>

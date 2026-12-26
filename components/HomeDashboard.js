@@ -342,6 +342,16 @@ export default function HomeDashboard({ userName = "" }) {
                 </span>
               ))}
             </div>
+            {latest?.id && (
+              <div className="hd-score-foot">
+                <Link
+                  href={`/dqa-score?runId=${encodeURIComponent(latest.id)}`}
+                  className="hd-score-cta"
+                >
+                  View full report →
+                </Link>
+              </div>
+            )}
           </div>
         </section>
 
@@ -414,7 +424,7 @@ export default function HomeDashboard({ userName = "" }) {
                     <span className="hd-cell hd-cell-badge">
                       <span className={`hd-pill hd-pill-${a.badge.tone}`}>{a.badge.label}</span>
                     </span>
-                    <span className="hd-cell hd-cell-action">{a.action}</span>
+                    <span className="hd-cell hd-cell-action">{a.action} →</span>
                   </Link>
                 </li>
               ))}

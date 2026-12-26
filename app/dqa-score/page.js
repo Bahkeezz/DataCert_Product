@@ -1109,6 +1109,15 @@ export default function DqaScoreDashboardPage() {
                 },
               ]}
             />
+
+            {hasMappedAgents && (
+              <Link
+                href={`/clearance?runId=${activeRun.id}&from=dqa-score&tab=${activeSubTab}`}
+                className="btn-primary-cta dqs-approve-btn"
+              >
+                Approve payments →
+              </Link>
+            )}
           </div>
         </div>
       </div>
@@ -1335,15 +1344,6 @@ export default function DqaScoreDashboardPage() {
             </button>
           )}
         </div>
-
-        {hasMappedAgents && (
-          <Link
-            href={`/clearance?runId=${activeRun.id}&from=dqa-score&tab=${activeSubTab}`}
-            className="btn-primary-cta dqs-approve-btn"
-          >
-            Approve payments -&gt;
-          </Link>
-        )}
       </nav>
 
       {activeSubTab === "insights" && hasAreas && (
