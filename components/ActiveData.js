@@ -35,7 +35,6 @@ function timeAgo(value) {
 }
 
 function datasetSubtitle(run) {
-  if (run.source_config?.sheetName) return `Tab: ${run.source_config.sheetName}`;
   if (run.source_config?.table) {
     return run.source_config?.database
       ? `Table: ${run.source_config.database}.${run.source_config.table}`

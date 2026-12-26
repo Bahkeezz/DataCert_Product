@@ -1352,7 +1352,8 @@ select:focus-visible,
 }
 
 .clearance-search {
-  max-width: 260px;
+  min-width: 245px;
+  max-width: 280px;
 }
 
 .empty-table-cell {
@@ -7197,7 +7198,7 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
   flex-wrap: wrap;
 }
 .dqs-search-input {
-  width: 280px;
+  width: 295px;
   max-width: 100%;
   height: 38px;
   font-size: 13px;
@@ -7834,8 +7835,8 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
   cursor: pointer;
 }
 .history-search-input {
-  width: 210px;
-  min-width: 160px;
+  width: 245px;
+  min-width: 220px;
   min-height: 38px;
 }
 @media (max-width: 640px) {

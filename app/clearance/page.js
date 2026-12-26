@@ -805,7 +805,7 @@ export default function ClearanceReportPage() {
 
         <div className="table-scroll-wrap">
           {(() => {
-            const isClearedTab = activeTab === "cleared";
+            const isClearedTab = statusFilter === "cleared";
             const colCount = isClearedTab ? 4 : 7;
             return (
           <table className="audit-table roster-table">
