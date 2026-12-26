@@ -2,15 +2,12 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { DIMENSION_LABELS, DIMENSION_ORDER } from "../lib/report-utils";
 
-const DIMENSIONS = [
-  { key: "completeness", label: "Complete" },
-  { key: "accuracy", label: "Accurate" },
-  { key: "consistency", label: "Consistent" },
-  { key: "validity", label: "Valid" },
-  { key: "timeliness", label: "On time" },
-  { key: "integrity", label: "Genuine" },
-];
+const DIMENSIONS = DIMENSION_ORDER.map((key) => ({
+  key,
+  label: DIMENSION_LABELS[key],
+}));
 
 const GATE = {
   green: { label: "Passed", tone: "ok" },
@@ -290,7 +287,9 @@ export default function HomeDashboard({ userName = "" }) {
         <section className="hd-hero" aria-labelledby="hd-hero-title">
           <div className="hd-hero-copy">
             <h2 id="hd-hero-title" className="hd-hero-title">
-              Check the data. Fix the errors. Pay the right agents.
+              Check the data. Fix the errors.
+              <br />
+              Pay the right agents.
             </h2>
             <p className="hd-hero-text">
               DataCert scores every survey row, tells agents what to correct, and shows which
