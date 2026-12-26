@@ -4208,7 +4208,7 @@ body:has(.auth-split-shell) {
 /* Roster */
 .roster-card {
   padding: 0;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .roster-card .table-scroll-wrap {
@@ -4311,7 +4311,7 @@ body:has(.auth-split-shell) {
 
 .export-menu-list-floating {
   min-width: 220px;
-  z-index: 80;
+  z-index: 220;
 }
 
 .export-menu-list-floating .export-menu-item {
@@ -6490,7 +6490,7 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
   border: 1px solid var(--color-border);
   border-radius: 14px;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-  overflow: hidden;
+  overflow: clip;
 }
 .ld-table-wrap { width: 100%; overflow-x: auto; }
 .ld-table { width: 100%; border-collapse: collapse; min-width: 820px; }
@@ -7187,7 +7187,7 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
 }
 
 /* ---------- Flagged summary search, clickable rows & instant breakdown modal ---------- */
-.dqs-flagged-card { padding: 0; overflow: hidden; min-width: 0; max-width: 100%; }
+.dqs-flagged-card { padding: 0; overflow: clip; min-width: 0; max-width: 100%; }
 .dqs-flagged-toolbar {
   display: flex;
   align-items: center;
@@ -7907,36 +7907,48 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
 .history-more-btn.is-open {
   border-color: var(--color-secondary);
 }
+.history-table th,
+.history-table td {
+  padding: 11px 10px;
+}
+.history-name-td {
+  min-width: 180px;
+  max-width: 270px;
+}
+.history-sub-cell {
+  white-space: normal;
+  word-break: break-word;
+  line-height: 1.35;
+}
 .history-more-menu {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
+  position: fixed;
   min-width: 156px;
   padding: 5px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
   border-radius: 12px;
-  box-shadow: 0 12px 30px -10px rgba(22, 48, 32, 0.24);
-  z-index: 40;
+  box-shadow: 0 12px 30px -10px rgba(22, 48, 32, 0.28);
+  z-index: 220;
   display: flex;
   flex-direction: column;
   gap: 2px;
   text-align: left;
-}
-.history-more-menu.is-up {
-  top: auto;
-  bottom: calc(100% + 6px);
-}
-.history-table-wrap {
-  min-height: 210px;
 }
 
 /* ---------- Sticky Column Headers Across All Tables ---------- */
 .table-scroll-wrap,
 .ld-table-wrap,
 .grid-wrap {
-  max-height: min(68vh, 640px);
-  overflow: auto;
+  overflow-x: auto;
+}
+@media (min-width: 960px) {
+  .table-scroll-wrap,
+  .ld-table-wrap,
+  .grid-wrap {
+    overflow-x: clip;
+    overflow-y: visible;
+    max-height: none;
+  }
 }
 .table-scroll-wrap thead th,
 .ld-table-wrap thead th,

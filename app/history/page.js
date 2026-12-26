@@ -35,6 +35,7 @@ export default function AuditHistoryPage() {
   const [statusFilter, setStatusFilter] = useState("all");
   const [togglingId, setTogglingId] = useState(null);
   const [openMenuId, setOpenMenuId] = useState(null);
+  const [menuPos, setMenuPos] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
   const [statusNotice, setStatusNotice] = useState(null);
@@ -65,11 +66,20 @@ export default function AuditHistoryPage() {
         setConfirmDeleteId(null);
       }
     }
+    function onScrollResize(e) {
+      if (e?.target && e.target.closest?.(".history-more-menu")) return;
+      setOpenMenuId(null);
+      setConfirmDeleteId(null);
+    }
     document.addEventListener("mousedown", onDocClick);
     window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("scroll", onScrollResize, true);
+    window.addEventListener("resize", onScrollResize);
     return () => {
       document.removeEventListener("mousedown", onDocClick);
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("scroll", onScrollResize, true);
+      window.removeEventListener("resize", onScrollResize);
     };
   }, [openMenuId]);
 
@@ -264,8 +274,8 @@ export default function AuditHistoryPage() {
           </div>
         ) : (
           <>
-            <div ref={tableRef} className="table-scroll-wrap history-table-wrap">
-              <table className="audit-table">
+            <div ref={tableRef} className="table-scroll-wrap">
+              <table className="audit-table history-table">
                 <thead>
                   <tr>
                     <th scope="col">Name</th>
@@ -277,11 +287,10 @@ export default function AuditHistoryPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {runs.map((run, idx) => {
+                  {runs.map((run) => {
                     const isClosed = Boolean(run.column_mapping?.is_closed);
                     const hasApproval = Boolean(run.has_approval);
                     const isMenuOpen = openMenuId === run.id;
-                    const openUpward = runs.length >= 2 && idx >= runs.length - 2;
                     const isConfirming = confirmDeleteId === run.id;
                     const reportHref = `/dqa-score?runId=${encodeURIComponent(run.id)}`;
                     const purposeLabel =
@@ -294,14 +303,14 @@ export default function AuditHistoryPage() {
                         className="history-clickable-row"
                         onClick={() => router.push(reportHref)}
                       >
-                        <td>
+                        <td className="history-name-td">
                           <div className="history-name-row">
                             <span className="key-cell">{run.project_name}</span>
                             {hasApproval && (
                               <span className="history-audit-pill">Approval saved</span>
                             )}
                           </div>
-                          <div className="agent-cell">
+                          <div className="agent-cell history-sub-cell">
                             {purposeLabel} ·{" "}
                             {run.column_mapping?.sheet_name
                               ? `Sheet: ${run.column_mapping.sheet_name} · `
@@ -345,16 +354,36 @@ export default function AuditHistoryPage() {
                                 className={`neutral-btn history-more-btn ${isMenuOpen ? "is-open" : ""}`}
                                 aria-label={`Actions for ${run.project_name}`}
                                 aria-expanded={isMenuOpen}
-                                onClick={() => {
+                                onClick={(e) => {
                                   setConfirmDeleteId(null);
-                                  setOpenMenuId((cur) => (cur === run.id ? null : run.id));
+                                  if (isMenuOpen) {
+                                    setOpenMenuId(null);
+                                    return;
+                                  }
+                                  const r = e.currentTarget.getBoundingClientRect();
+                                  const estHeight = isClosed && !hasApproval ? 165 : 120;
+                                  const openUp =
+                                    r.bottom + estHeight > window.innerHeight && r.top > estHeight;
+                                  setMenuPos({
+                                    position: "fixed",
+                                    right: Math.max(10, window.innerWidth - r.right),
+                                    top: openUp ? undefined : r.bottom + 6,
+                                    bottom: openUp ? window.innerHeight - r.top + 6 : undefined,
+                                    maxHeight: "calc(100vh - 16px)",
+                                    overflowY: "auto",
+                                  });
+                                  setOpenMenuId(run.id);
                                 }}
                               >
                                 ⋯
                               </button>
 
                               {isMenuOpen && (
-                                <div className={`history-more-menu ${openUpward ? "is-up" : ""}`} role="menu">
+                                <div
+                                  className="history-more-menu"
+                                  style={menuPos || undefined}
+                                  role="menu"
+                                >
                                   <Link
                                     href={reportHref}
                                     className="history-more-item"

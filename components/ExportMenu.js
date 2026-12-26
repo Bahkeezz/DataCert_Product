@@ -100,6 +100,7 @@ export default function ExportMenu({
     };
     document.addEventListener("pointerdown", onPointerDown);
     let onScroll = null;
+    let rafId = null;
     if (floating && buttonRef.current) {
       const r = buttonRef.current.getBoundingClientRect();
       const menuHeight = 44 * items.length + 16;
@@ -109,16 +110,24 @@ export default function ExportMenu({
         right: Math.max(8, window.innerWidth - r.right),
         top: openUp ? undefined : r.bottom + 6,
         bottom: openUp ? window.innerHeight - r.top + 6 : undefined,
+        maxHeight: "calc(100vh - 16px)",
+        overflowY: "auto",
       });
-      onScroll = () => setOpen(false);
-      window.addEventListener("scroll", onScroll, true);
-      window.addEventListener("resize", onScroll);
+      onScroll = (e) => {
+        if (e?.target && wrapRef.current?.contains(e.target)) return;
+        setOpen(false);
+      };
+      rafId = requestAnimationFrame(() => {
+        window.addEventListener("scroll", onScroll, true);
+        window.addEventListener("resize", onScroll);
+      });
     }
-    // Move focus into the menu when it opens
+    // Move focus into the menu without scrolling the viewport/table
     const first = enabledIndexes[0];
-    if (first !== undefined) itemRefs.current[first]?.focus();
+    if (first !== undefined) itemRefs.current[first]?.focus({ preventScroll: true });
     return () => {
       document.removeEventListener("pointerdown", onPointerDown);
+      if (rafId) cancelAnimationFrame(rafId);
       if (onScroll) {
         window.removeEventListener("scroll", onScroll, true);
         window.removeEventListener("resize", onScroll);

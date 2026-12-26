@@ -804,24 +804,36 @@ export default function ClearanceReportPage() {
         </div>
 
         <div className="table-scroll-wrap">
+          {(() => {
+            const isClearedTab = activeTab === "cleared";
+            const colCount = isClearedTab ? 4 : 7;
+            return (
           <table className="audit-table roster-table">
             <thead>
               <tr>
                 <th scope="col">Name</th>
-                <th scope="col" className="num-col">Rows passed</th>
-                <th scope="col" className="num-col">Score</th>
-                <th scope="col" className="num-col">Issues</th>
+                <th scope="col" className="num-col">
+                  {isClearedTab ? "Rows entered" : "Rows passed"}
+                </th>
+                {!isClearedTab && (
+                  <>
+                    <th scope="col" className="num-col">Score</th>
+                    <th scope="col" className="num-col">Issues</th>
+                  </>
+                )}
                 <th scope="col">Status</th>
                 <th scope="col">Reason / Notes</th>
-                <th scope="col" className="actions-col">
-                  <span className="sr-only">Actions</span>
-                </th>
+                {!isClearedTab && (
+                  <th scope="col" className="actions-col">
+                    Actions
+                  </th>
+                )}
               </tr>
             </thead>
             <tbody>
               {filteredAgents.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="empty-table-cell">
+                  <td colSpan={colCount} className="empty-table-cell">
                     {searchQuery.trim()
                       ? "No agents match your search."
                       : "No agents in this group."}
@@ -838,23 +850,27 @@ export default function ClearanceReportPage() {
                         <span className="agent-id">
                           {ag.agent_name || ag.agent_id}
                         </span>
-                        <span className="agent-sub">
-                          {ag.agent_contact || "No phone mapped"}
-                        </span>
+                        {ag.agent_contact && (
+                          <span className="agent-sub">{ag.agent_contact}</span>
+                        )}
                       </td>
                       <td className="num-col tabular-nums">
                         {ag.clean_rows} / {ag.total_rows}
                       </td>
-                      <td className="num-col tabular-nums">
-                        <strong>{Number(ag.score_pct).toFixed(1)}%</strong>
-                      </td>
-                      <td className="num-col tabular-nums">
-                        {ag.open_issue_count > 0 ? (
-                          ag.open_issue_count
-                        ) : (
-                          <span className="muted-dash">0</span>
-                        )}
-                      </td>
+                      {!isClearedTab && (
+                        <>
+                          <td className="num-col tabular-nums">
+                            <strong>{Number(ag.score_pct).toFixed(1)}%</strong>
+                          </td>
+                          <td className="num-col tabular-nums">
+                            {ag.open_issue_count > 0 ? (
+                              ag.open_issue_count
+                            ) : (
+                              <span className="muted-dash">0</span>
+                            )}
+                          </td>
+                        </>
+                      )}
                       <td>
                         <span className={`status-pill status-pill-${ag.tab_bucket}`}>
                           <span className="status-dot" aria-hidden="true" />
@@ -863,61 +879,65 @@ export default function ClearanceReportPage() {
                       </td>
                       <td className="issue-cell">
                         {ag.is_cleared
-                          ? ag.exception_notes?.[0] || "Clean"
+                          ? ag.exception_notes?.[0] || "Passed cleanly (no issues)"
                           : ag.hold_areas?.join(", ") || `Below ${passThreshold}%`}
                       </td>
-                      <td className="actions-col">
-                        <ExportMenu
-                          label="Actions"
-                          ariaLabel={`Actions for ${ag.agent_name || ag.agent_id}`}
-                          triggerIcon={null}
-                          triggerClassName="neutral-btn row-actions-btn"
-                          floating
-                          items={[
-                            {
-                              label: ag.open_issue_count > 0 ? "View issues" : "View details",
-                              icon: "eye",
-                              onSelect: () => openAgentPanel("report", ag.agent_id),
-                            },
-                            ...(!ag.is_cleared
-                              ? [
-                                  {
-                                    label: "Mark as OK",
-                                    icon: "check",
-                                    onSelect: () =>
-                                      openAgentPanel("clear", ag.agent_id, {
-                                        label: ag.agent_name || ag.agent_id,
-                                        isHighRisk,
-                                      }),
-                                  },
-                                  {
-                                    label: "Upload corrected file",
-                                    icon: "upload",
-                                    onSelect: () => openAgentPanel("replace", ag.agent_id),
-                                  },
-                                ]
-                              : []),
-                            ...(ag.open_issue_count > 0
-                              ? [
-                                  {
-                                    label:
-                                      copiedKey === `msg-${ag.agent_id}`
-                                        ? "Copied!"
-                                        : "Copy message for agent",
-                                    icon: "copy",
-                                    onSelect: () => copyAgentMessage(ag),
-                                  },
-                                ]
-                              : []),
-                          ]}
-                        />
-                      </td>
+                      {!isClearedTab && (
+                        <td className="actions-col">
+                          <ExportMenu
+                            label="⋯"
+                            ariaLabel={`Actions for ${ag.agent_name || ag.agent_id}`}
+                            triggerIcon={null}
+                            triggerClassName="neutral-btn row-actions-btn history-more-btn"
+                            floating
+                            items={[
+                              {
+                                label: ag.open_issue_count > 0 ? "View issues" : "View details",
+                                icon: "eye",
+                                onSelect: () => openAgentPanel("report", ag.agent_id),
+                              },
+                              ...(!ag.is_cleared
+                                ? [
+                                    {
+                                      label: "Mark as OK",
+                                      icon: "check",
+                                      onSelect: () =>
+                                        openAgentPanel("clear", ag.agent_id, {
+                                          label: ag.agent_name || ag.agent_id,
+                                          isHighRisk,
+                                        }),
+                                    },
+                                    {
+                                      label: "Upload corrected file",
+                                      icon: "upload",
+                                      onSelect: () => openAgentPanel("replace", ag.agent_id),
+                                    },
+                                  ]
+                                : []),
+                              ...(ag.open_issue_count > 0
+                                ? [
+                                    {
+                                      label:
+                                        copiedKey === `msg-${ag.agent_id}`
+                                          ? "Copied!"
+                                          : "Copy message for agent",
+                                      icon: "copy",
+                                      onSelect: () => copyAgentMessage(ag),
+                                    },
+                                  ]
+                                : []),
+                            ]}
+                          />
+                        </td>
+                      )}
                     </tr>
                   );
                 })
               )}
             </tbody>
           </table>
+            );
+          })()}
         </div>
       </section>
 
