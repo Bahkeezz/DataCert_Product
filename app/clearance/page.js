@@ -640,6 +640,52 @@ export default function ClearanceReportPage() {
             <Link href={qualityScoreHref} className="neutral-btn dqs-action-btn">
               ← Quality Score
             </Link>
+            {hasMappedAgents && (
+              <>
+                <ExportMenu
+                  triggerClassName="secondary-btn dqs-action-btn"
+                  items={[
+                    {
+                      label: "Download Excel (.xlsx)",
+                      icon: "excel",
+                      href: `/api/clearance/${encodeURIComponent(activeRun.id)}/excel`,
+                    },
+                    {
+                      label: "Download approved CSV",
+                      icon: "csv",
+                      disabled: tabCounts.cleared === 0,
+                      onSelect: () => downloadClearedCsv(),
+                    },
+                    {
+                      label: "Download held / return-to-field CSV",
+                      icon: "csv",
+                      disabled: heldTotal === 0,
+                      onSelect: () => downloadHeldCsv(),
+                    },
+                    {
+                      label: "Print / Save PDF",
+                      icon: "print",
+                      onSelect: () => {
+                        setSelectedAgentForReport(null);
+                        setShowClearedPrintSheet(true);
+                        setTimeout(() => window.print(), 150);
+                      },
+                    },
+                  ]}
+                />
+                <button
+                  type="button"
+                  className="btn-primary-cta clr-share-cta"
+                  disabled={isBusy}
+                  onClick={() => {
+                    setErrorMessage("");
+                    setSendOpen(true);
+                  }}
+                >
+                  Share report
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -802,54 +848,10 @@ export default function ClearanceReportPage() {
               type="search"
               aria-label="Search agents by name, ID, phone or email"
               className="saas-input"
-              placeholder="Search name, ID or phone"
+              placeholder="Search name, ID, phone or email"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
-          </div>
-
-          <div className="clr-bar-actions">
-            <ExportMenu
-              items={[
-                {
-                  label: "Download Excel (.xlsx)",
-                  icon: "excel",
-                  href: `/api/clearance/${encodeURIComponent(activeRun.id)}/excel`,
-                },
-                {
-                  label: "Download approved CSV",
-                  icon: "csv",
-                  disabled: tabCounts.cleared === 0,
-                  onSelect: () => downloadClearedCsv(),
-                },
-                {
-                  label: "Download held / return-to-field CSV",
-                  icon: "csv",
-                  disabled: heldTotal === 0,
-                  onSelect: () => downloadHeldCsv(),
-                },
-                {
-                  label: "Print / Save PDF",
-                  icon: "print",
-                  onSelect: () => {
-                    setSelectedAgentForReport(null);
-                    setShowClearedPrintSheet(true);
-                    setTimeout(() => window.print(), 150);
-                  },
-                },
-              ]}
-            />
-            <button
-              type="button"
-              className="btn-primary-cta clr-share-cta"
-              disabled={isBusy}
-              onClick={() => {
-                setErrorMessage("");
-                setSendOpen(true);
-              }}
-            >
-              Email / Share
-            </button>
           </div>
         </div>
 

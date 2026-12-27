@@ -7852,32 +7852,23 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
   min-height: 36px;
 }
 .clr-search-flex {
-  flex: 1 1 140px;
+  flex: 1 1 240px;
   max-width: none;
-  min-width: 140px;
+  min-width: 200px;
 }
 .clr-search-flex .saas-input {
   height: 38px;
   min-height: 38px;
   font-size: 13px;
 }
-.clr-bar-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  margin-left: auto;
-}
 .clr-share-cta {
   width: auto !important;
   height: 38px;
   min-height: 38px;
   padding: 0 15px;
+  border-radius: 8px;
+  font-size: 13px;
   white-space: nowrap;
-}
-.clr-bar-actions .secondary-btn {
-  height: 38px;
-  min-height: 38px;
 }
 .clr-sort-btn {
   display: inline-flex;
