@@ -363,19 +363,23 @@ export default function InsightsView({ run, agents, flaggedRows, dimensions, pas
   const scopeProblem = mainProblem(sm);
 
   /* ---- Map setup ---- */
-  const mapCountries = S.country === "ALL" ? countriesInData : [S.country];
   const groupByName = new Map(groups.map((g) => [g.key, g]));
-  const styleForCountry = (cc) => (name) => {
+  const styleForArea = (name, cc = S.country) => {
     if (level?.key === "c") {
-      // Option A: covered states take their country's colour
       const g = groupByName.get(cc);
       if (!g) return null;
       const covered = areas.some((a) => a.c === cc && a.s === name);
       if (!covered) return null;
       return {
         fill: isFew(g.sm) ? FEWFILL : binColor(metric(g.sm)),
-        tip: areaTipHtml({ ...g, name: `${name}, ${g.name}` }).replace('<br><span class="area-tip-go">Click to open ›</span>', "") +
-          '<br><span class="area-tip-go">Click to open ' + escapeHtml(g.name) + " ›</span>",
+        tip:
+          areaTipHtml({ ...g, name: `${name}, ${g.name}` }).replace(
+            '<br><span class="area-tip-go">Click to open ›</span>',
+            ""
+          ) +
+          '<br><span class="area-tip-go">Click to open ' +
+          escapeHtml(g.name) +
+          " ›</span>",
         clickable: true,
       };
     }
@@ -408,24 +412,13 @@ export default function InsightsView({ run, agents, flaggedRows, dimensions, pas
         }));
 
   const allRankedItems = useMemo(() => [...ranked, ...few], [ranked, few]);
-  const showShortSummary = Boolean(level && allRankedItems.length > 0 && allRankedItems.length <= 4);
   const hasFewOnMap = Boolean(hasAgents && basis === "agents" && few.length > 0);
-  const visibleIssueDims = useMemo(() => {
-    const nonEmpty = issueDims.filter((d) =>
-      gridRows.some((r) => r.responses > 0 && ((r.issues[d.key] || 0) / r.responses) * 100 >= 0.05)
-    );
-    return nonEmpty;
-  }, [issueDims, gridRows]);
-  const hasGridPrimaryHighlight = useMemo(
+  const visibleIssueDims = useMemo(
     () =>
-      visibleIssueDims.length > 0 &&
-      gridRows.some((r) => {
-        const pcts = visibleIssueDims.map((d) =>
-          r.responses ? ((r.issues[d.key] || 0) / r.responses) * 100 : 0
-        );
-        return Math.max(...pcts, 0) >= 4;
-      }),
-    [visibleIssueDims, gridRows]
+      issueDims.filter((d) =>
+        gridRows.some((r) => r.responses > 0 && ((r.issues[d.key] || 0) / r.responses) * 100 >= 0.05)
+      ),
+    [issueDims, gridRows]
   );
 
   const c = COUNTRIES[S.country];
@@ -627,28 +620,92 @@ export default function InsightsView({ run, agents, flaggedRows, dimensions, pas
         </div>
       )}
 
-      {/* Bars + map */}
+      {/* Map on left + Stacked Ranked & Agent Status on right */}
       <div className="ins-grid">
-        <section className="ins-card">
+        <section className="ins-card ins-map-card">
           <div className="ins-card-head">
             <div>
               <h2 className="card-title">
-                {level ? `${level.many}, ranked` : `Agent scores in ${S.lga}`}
+                {!level
+                  ? `Where ${S.lga} is`
+                  : S.state
+                    ? `${lvl2?.many || "LGAs"} in ${S.state}`
+                    : S.country === "ALL"
+                      ? "Countries"
+                      : `${levelWords(S.country, 1).many} in ${c?.name}`}
               </h2>
               <p className="card-sub">
-                {level ? `% of ${measure}.` : "Lowest first."}
+                {!level
+                  ? ""
+                  : S.country === "ALL"
+                    ? `Areas in this data, coloured by their country's % of ${measure}.`
+                    : `Areas in this data, coloured by % of ${measure}.`}
               </p>
             </div>
-            {level && (
-              <button type="button" className="btn-sm" onClick={() => setTableView((v) => !v)}>
-                {tableView ? "Chart view" : "Table view"}
-              </button>
-            )}
           </div>
+          <AreaMap
+            cc={S.country === "ALL" ? null : S.country}
+            countries={S.country === "ALL" ? countriesInData : null}
+            level={S.state ? 2 : 1}
+            state={S.state}
+            highlight={S.lga}
+            height={null}
+            areaStyle={styleForArea}
+            styleKey={`${S.country}|${S.state}|${S.lga}|${basis}|${run.id}|${flaggedRows.length}`}
+            onPick={(name, pickedCc) => {
+              if (level?.key === "c") drill({ key: pickedCc });
+              else {
+                const g = groupByName.get(name);
+                if (g) drill(g);
+              }
+            }}
+          />
+          {level && (
+            <div className="seq-legend" aria-label="Map key">
+              <div className="seq-scale">
+                {[`<${bins[0]}%`, `${bins[0]}–${bins[1]}%`, `${bins[1]}–${bins[2]}%`, `${bins[2]}–${bins[3]}%`, `${bins[3]}%+`].map((t, i) => (
+                  <span key={t} className="sw">
+                    <i style={{ background: SEQ[i] }} />
+                    {t}
+                  </span>
+                ))}
+              </div>
+              <div className="seq-extras">
+                {hasFewOnMap && (
+                  <span className="nodata">
+                    <i style={{ background: FEWFILL, borderColor: FEWFILL }} />
+                    Few agents
+                  </span>
+                )}
+                <span className="nodata">
+                  <i />
+                  No data
+                </span>
+              </div>
+            </div>
+          )}
+        </section>
 
-          {level && tableView ? (
-            <>
-              <div className="table-scroll-wrap ins-tv-wrap">
+        <div className="ins-stack">
+          <section className="ins-card ins-stack-card">
+            <div className="ins-card-head">
+              <div>
+                <h2 className="card-title">
+                  {level ? `${level.many}, ranked` : `Agent scores in ${S.lga}`}
+                </h2>
+                <p className="card-sub">
+                  {level ? `% of ${measure}.` : "Lowest first."}
+                </p>
+              </div>
+              {level && (
+                <button type="button" className="btn-sm" onClick={() => setTableView((v) => !v)}>
+                  {tableView ? "Chart view" : "Table view"}
+                </button>
+              )}
+            </div>
+
+            {level && tableView ? (
+              <div className="ins-stack-scroll ins-tv-wrap">
                 <table className="tv">
                   <thead>
                     <tr>
@@ -689,190 +746,113 @@ export default function InsightsView({ run, agents, flaggedRows, dimensions, pas
                   )}
                 </table>
               </div>
-              {showShortSummary && (
-                <div className="ins-mini-summary">
-                  <div className="ins-mini-tile">
-                    <span className="ins-mini-label">Top {lower(level.one)}</span>
-                    <strong className="ins-mini-val">
-                      {best ? `${best.name} (${fmtPct(metric(best.sm))})` : "--"}
-                    </strong>
-                  </div>
-                  <div className="ins-mini-tile">
-                    <span className="ins-mini-label">Needs attention</span>
-                    <strong className="ins-mini-val warn">
-                      {worst ? `${worst.name} (${fmtPct(metric(worst.sm))})` : "--"}
-                    </strong>
-                  </div>
-                  <div className="ins-mini-tile">
-                    <span className="ins-mini-label">Main issue</span>
-                    <strong className="ins-mini-val">{scopeProblem?.label || "None"}</strong>
-                  </div>
+            ) : level ? (
+              <>
+                <div className="ins-stack-scroll bars">
+                  {ranked.map((g) => (
+                    <BarRow key={g.key} g={g} value={metric(g.sm)} few={false} measure={measure} passMark={passMark} tip={areaTip(g)} show={show} move={move} hide={hide} onClick={() => drill(g)} />
+                  ))}
+                  {few.length > 0 && (
+                    <>
+                      <div className="divider-label">Fewer than {FEW} agents, not ranked</div>
+                      {few.map((g) => (
+                        <BarRow key={g.key} g={g} value={metric(g.sm)} few measure={measure} passMark={passMark} tip={areaTip(g)} show={show} move={move} hide={hide} onClick={() => drill(g)} />
+                      ))}
+                    </>
+                  )}
+                  {groups.length === 0 && <p className="card-sub">No {lower(level.many)} matched in this data.</p>}
                 </div>
-              )}
-            </>
-          ) : level ? (
-            <>
-              <div className="bars">
-                {ranked.map((g) => (
-                  <BarRow key={g.key} g={g} value={metric(g.sm)} few={false} measure={measure} passMark={passMark} tip={areaTip(g)} show={show} move={move} hide={hide} onClick={() => drill(g)} />
-                ))}
-                {few.length > 0 && (
-                  <>
-                    <div className="divider-label">Fewer than {FEW} agents, not ranked</div>
-                    {few.map((g) => (
-                      <BarRow key={g.key} g={g} value={metric(g.sm)} few measure={measure} passMark={passMark} tip={areaTip(g)} show={show} move={move} hide={hide} onClick={() => drill(g)} />
+                <div className="ins-card-foot">
+                  <BarAxis />
+                  <p className="card-sub ins-note">Grey line: {passMark}% pass mark.</p>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="ins-stack-scroll bars">
+                  {scopeSummary.list
+                    .slice()
+                    .sort((a, b) => a.score - b.score)
+                    .map((ag) => (
+                      <div key={ag.id} className="bar-row bar-row-static">
+                        <span className="bar-name">
+                          {ag.id}
+                          {ag.name && ag.name !== ag.id && <small>{ag.name}</small>}
+                        </span>
+                        <span className="bar-track">
+                          <span className="bar-target" style={{ left: `${passMark}%` }} />
+                          <span className="bar-fill" style={{ width: `${Math.max(0.5, ag.score)}%` }} />
+                        </span>
+                        <span className="bar-val tabular-nums">{Math.round(ag.score)}%</span>
+                        <span />
+                      </div>
                     ))}
-                  </>
-                )}
-                {groups.length === 0 && <p className="card-sub">No {lower(level.many)} matched in this data.</p>}
-              </div>
-              <BarAxis />
-              <p className="card-sub ins-note">Grey line: {passMark}% pass mark.</p>
-              {showShortSummary && (
-                <div className="ins-area-breakdown">
-                  <div className="ins-area-breakdown-title">{level.one} summary</div>
-                  <div className="ins-area-breakdown-list">
-                    {allRankedItems.map((g) => {
-                      const topIssue = mainProblem(g.sm);
-                      const subCoverage =
-                        level.key === "c"
-                          ? coverageText(g.key, () => true)
-                          : level.key === "s"
-                            ? (() => {
-                                const n = new Set(
-                                  areas.filter((a) => a.c === g.cc && a.s === g.key && a.l).map((a) => a.l)
-                                ).size;
-                                const w = levelWords(g.cc, 2);
-                                return n > 0 ? `${n} ${n === 1 ? lower(w.one) : lower(w.many)}` : "";
-                              })()
-                            : "";
-                      return (
-                        <button
-                          key={g.key}
-                          type="button"
-                          className="ins-area-card"
-                          onClick={() => drill(g)}
-                        >
-                          <div className="ins-area-card-main">
-                            <div className="ins-area-card-name">
-                              <strong>{g.name}</strong>
-                              {subCoverage && <span> · {subCoverage}</span>}
-                            </div>
-                            <div className="ins-area-card-meta">
-                              {hasAgents && `${g.sm.ready}/${g.sm.n} agents ready · `}
-                              {`${fmtPct(g.sm.passResponses)} responses passed`}
-                              {topIssue ? ` · Primary issue: ${topIssue.label}` : ""}
-                            </div>
-                          </div>
-                          {hasAgents && (
-                            <span className="ins-area-card-avg tabular-nums">
-                              Avg {fmtPct(g.sm.avg)}
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
+                  {scopeSummary.list.length === 0 && <p className="card-sub">No agents are based here.</p>}
                 </div>
-              )}
-            </>
-          ) : (
-            <>
-              <div className="bars">
-                {scopeSummary.list
-                  .slice()
-                  .sort((a, b) => a.score - b.score)
-                  .map((ag) => (
-                    <div key={ag.id} className="bar-row bar-row-static">
+                <div className="ins-card-foot">
+                  <BarAxis />
+                  <p className="card-sub ins-note">Grey line: {passMark}% pass mark.</p>
+                </div>
+              </>
+            )}
+          </section>
+
+          {level && hasAgents && (
+            <section className="ins-card ins-stack-card">
+              <div className="ins-card-head">
+                <h2 className="card-title">Agent status by {lower(level.one)}</h2>
+                <div className="legend">
+                  <span><i style={{ background: "#15803D" }} />Ready to pay</span>
+                  <span><i style={{ background: "#D97706" }} />Needs review</span>
+                  <span><i style={{ background: "#B91C1C" }} />Send back to field</span>
+                </div>
+              </div>
+              <div className="ins-stack-scroll ins-stack-list">
+                {[...groups]
+                  .filter((g) => g.sm.n > 0)
+                  .sort((a, b) => b.sm.passAgents - a.sm.passAgents)
+                  .map((g) => (
+                    <div key={g.key} className="stack-row">
                       <span className="bar-name">
-                        {ag.id}
-                        {ag.name && ag.name !== ag.id && <small>{ag.name}</small>}
+                        {g.name}
+                        {isFew(g.sm) && <span className="few-tag">few agents</span>}
                       </span>
-                      <span className="bar-track">
-                        <span className="bar-target" style={{ left: `${passMark}%` }} />
-                        <span className="bar-fill" style={{ width: `${Math.max(0.5, ag.score)}%` }} />
+                      <span className="stack">
+                        {[
+                          ["g", "ready"],
+                          ["a", "review"],
+                          ["r", "back"],
+                        ]
+                          .filter(([, k]) => g.sm[k] > 0)
+                          .map(([cls, k]) => (
+                            <span
+                              key={k}
+                              className={`seg ${cls}`}
+                              style={{ flex: g.sm[k] }}
+                              onMouseEnter={(e) =>
+                                show(e, (
+                                  <>
+                                    <b>{g.name}</b>
+                                    <span>
+                                      {STATUS_LABELS[k]}: {g.sm[k]} of {plural(g.sm.n, "agent", "agents")} ({fmtPct((g.sm[k] / g.sm.n) * 100)})
+                                    </span>
+                                  </>
+                                ))
+                              }
+                              onMouseMove={move}
+                              onMouseLeave={hide}
+                            >
+                              <span className="seg-label">{g.sm[k]}</span>
+                            </span>
+                          ))}
                       </span>
-                      <span className="bar-val tabular-nums">{Math.round(ag.score)}%</span>
-                      <span />
+                      <span className="stack-n tabular-nums">{plural(g.sm.n, "agent", "agents")}</span>
                     </div>
                   ))}
-                {scopeSummary.list.length === 0 && <p className="card-sub">No agents are based here.</p>}
               </div>
-              <BarAxis />
-              <p className="card-sub ins-note">Grey line: {passMark}% pass mark.</p>
-            </>
+            </section>
           )}
-        </section>
-
-        <section className="ins-card">
-          <div className="ins-card-head">
-            <div>
-              <h2 className="card-title">
-                {!level
-                  ? `Where ${S.lga} is`
-                  : S.state
-                    ? `${lvl2?.many || "LGAs"} in ${S.state}`
-                    : S.country === "ALL"
-                      ? "Countries"
-                      : `${levelWords(S.country, 1).many} in ${c?.name}`}
-              </h2>
-              <p className="card-sub">
-                {!level
-                  ? ""
-                  : S.country === "ALL"
-                    ? `Areas in this data, coloured by their country's % of ${measure}.`
-                    : `Areas in this data, coloured by % of ${measure}.`}
-              </p>
-            </div>
-          </div>
-          <div className={mapCountries.length > 1 ? "map-pair" : ""}>
-            {mapCountries.map((cc) => (
-              <div key={cc}>
-                {mapCountries.length > 1 && <p className="map-cap">{COUNTRIES[cc].name}</p>}
-                <AreaMap
-                  cc={cc}
-                  level={S.state ? 2 : 1}
-                  state={S.state}
-                  highlight={S.lga}
-                  height={mapCountries.length > 1 ? 300 : 380}
-                  areaStyle={styleForCountry(cc)}
-                  styleKey={`${S.country}|${S.state}|${S.lga}|${basis}|${run.id}|${flaggedRows.length}`}
-                  onPick={(name) => {
-                    if (level?.key === "c") drill({ key: cc });
-                    else {
-                      const g = groupByName.get(name);
-                      if (g) drill(g);
-                    }
-                  }}
-                />
-              </div>
-            ))}
-          </div>
-          {level && (
-            <div className="seq-legend" aria-label="Map key">
-              <div className="seq-scale">
-                {[`<${bins[0]}%`, `${bins[0]}–${bins[1]}%`, `${bins[1]}–${bins[2]}%`, `${bins[2]}–${bins[3]}%`, `${bins[3]}%+`].map((t, i) => (
-                  <span key={t} className="sw">
-                    <i style={{ background: SEQ[i] }} />
-                    {t}
-                  </span>
-                ))}
-              </div>
-              <div className="seq-extras">
-                {hasFewOnMap && (
-                  <span className="nodata">
-                    <i style={{ background: FEWFILL, borderColor: FEWFILL }} />
-                    Few agents
-                  </span>
-                )}
-                <span className="nodata">
-                  <i />
-                  No data
-                </span>
-              </div>
-            </div>
-          )}
-        </section>
+        </div>
       </div>
 
       {/* Issue grid */}
@@ -885,12 +865,6 @@ export default function InsightsView({ run, agents, flaggedRows, dimensions, pas
               </h2>
               <p className="card-sub">% of responses with each field problem.</p>
             </div>
-            {hasGridPrimaryHighlight && (
-              <span className="ins-top-pill">
-                <i aria-hidden="true" />
-                {level ? `Primary issue per ${lower(level.one)}` : "Primary issue per agent"}
-              </span>
-            )}
           </div>
           <div className="grid-wrap">
             <table className="igrid">
@@ -905,7 +879,6 @@ export default function InsightsView({ run, agents, flaggedRows, dimensions, pas
               <tbody>
                 {gridRows.map((r) => {
                   const pcts = visibleIssueDims.map((d) => (r.responses ? ((r.issues[d.key] || 0) / r.responses) * 100 : 0));
-                  const topIdx = pcts.indexOf(Math.max(...pcts));
                   return (
                     <tr key={r.name} className={r.onClick ? "click" : ""}>
                       <td className="area">
@@ -925,7 +898,7 @@ export default function InsightsView({ run, agents, flaggedRows, dimensions, pas
                         return (
                           <td
                             key={d.key}
-                            className={`cell tabular-nums ${i === topIdx && p >= 4 ? "top" : ""}`}
+                            className="cell tabular-nums"
                             style={{ background: bg, color: dark ? "#fff" : "#3B2A0A" }}
                             onMouseEnter={(e) =>
                               show(e, (
@@ -960,61 +933,6 @@ export default function InsightsView({ run, agents, flaggedRows, dimensions, pas
               ))}
             </div>
           </div>
-        </section>
-      )}
-
-      {/* Status stacks */}
-      {level && hasAgents && (
-        <section className="ins-card ins-full">
-          <div className="ins-card-head">
-            <h2 className="card-title">Agent status by {lower(level.one)}</h2>
-            <div className="legend">
-              <span><i style={{ background: "#15803D" }} />Ready to pay</span>
-              <span><i style={{ background: "#D97706" }} />Needs review</span>
-              <span><i style={{ background: "#B91C1C" }} />Send back to field</span>
-            </div>
-          </div>
-          {[...groups]
-            .filter((g) => g.sm.n > 0)
-            .sort((a, b) => b.sm.passAgents - a.sm.passAgents)
-            .map((g) => (
-              <div key={g.key} className="stack-row">
-                <span className="bar-name">
-                  {g.name}
-                  {isFew(g.sm) && <span className="few-tag">few agents</span>}
-                </span>
-                <span className="stack">
-                  {[
-                    ["g", "ready"],
-                    ["a", "review"],
-                    ["r", "back"],
-                  ]
-                    .filter(([, k]) => g.sm[k] > 0)
-                    .map(([cls, k]) => (
-                      <span
-                        key={k}
-                        className={`seg ${cls}`}
-                        style={{ flex: g.sm[k] }}
-                        onMouseEnter={(e) =>
-                          show(e, (
-                            <>
-                              <b>{g.name}</b>
-                              <span>
-                                {STATUS_LABELS[k]}: {g.sm[k]} of {plural(g.sm.n, "agent", "agents")} ({fmtPct((g.sm[k] / g.sm.n) * 100)})
-                              </span>
-                            </>
-                          ))
-                        }
-                        onMouseMove={move}
-                        onMouseLeave={hide}
-                      >
-                        <span className="seg-label">{g.sm[k]}</span>
-                      </span>
-                    ))}
-                </span>
-                <span className="stack-n tabular-nums">{plural(g.sm.n, "agent", "agents")}</span>
-              </div>
-            ))}
         </section>
       )}
 
