@@ -5713,19 +5713,32 @@ body:has(.auth-split-shell) {
 
 .cg-summary {
   display: flex;
-  align-items: center;
-  gap: 18px;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 12px;
   background: var(--color-surface);
   border: 1px solid var(--color-border);
-  border-left: 4px solid var(--color-accent);
   border-radius: 14px;
   padding: 14px 18px;
 }
 
-.cg-big { font-size: 26px; font-weight: 700; }
-.cg-summary p { margin: 0; font-size: 13.5px; color: var(--color-text-muted); }
-.cg-summary-text { flex: 1; min-width: 240px; }
+.cg-summary-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.cg-summary-headline {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cg-big { font-size: 24px; font-weight: 700; color: var(--color-text); }
+.cg-summary-lead { font-size: 13.5px; font-weight: 600; color: var(--color-text); }
+.cg-summary-note { font-size: 13px; color: var(--color-text-muted); }
 
 .cg-note {
   display: inline-flex;
@@ -5737,6 +5750,7 @@ body:has(.auth-split-shell) {
   padding: 4px 12px;
   font-size: 12.5px;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .cg-empty { padding: 22px; text-align: center; color: var(--color-text-muted); margin-top: 12px; }
@@ -5757,7 +5771,7 @@ body:has(.auth-split-shell) {
   border-radius: 14px;
   margin-bottom: 10px;
   box-shadow: var(--shadow-card);
-  overflow: hidden;
+  overflow: clip;
 }
 
 .cg-col-head {
@@ -5938,20 +5952,12 @@ body:has(.auth-split-shell) {
 }
 
 .cg-bar {
-  position: sticky;
-  bottom: 12px;
-  z-index: 30;
-  margin-top: 18px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   flex-wrap: wrap;
-  background: var(--color-surface);
-  border: 1px solid var(--color-border);
-  border-left: 4px solid var(--color-accent);
-  border-radius: 14px;
-  padding: 12px 14px 12px 18px;
-  box-shadow: 0 10px 28px -10px rgba(15, 23, 42, 0.25);
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border);
 }
 
 .cg-spacer { flex: 1; }
@@ -7036,8 +7042,10 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
 }
 .dqs-tab {
   position: relative;
+  flex: 1 1 auto;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 7px;
   padding: 8px 13px;
   border: 1px solid var(--color-border);
@@ -7047,6 +7055,7 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
   font-size: 13px;
   font-weight: 600;
   color: var(--color-text);
+  white-space: nowrap;
   cursor: pointer;
   transition: border-color var(--transition-fast), background-color var(--transition-fast), color var(--transition-fast);
 }

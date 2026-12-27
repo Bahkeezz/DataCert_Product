@@ -313,14 +313,49 @@ export default function CleanupGuide({ run, onApplied, onError }) {
   return (
     <div className="cg-wrap">
       <div className="cg-summary">
-        <div>
-          <div className="cg-big tabular-nums">{Number(cleanup.pct_rows || 0).toFixed(1)}%</div>
-          <p>of rows need a desk fix</p>
+        <div className="cg-summary-top">
+          <div className="cg-summary-headline">
+            <strong className="cg-big tabular-nums">
+              {Number(cleanup.pct_rows || 0).toFixed(1)}%
+            </strong>
+            <span className="cg-summary-lead">of rows need text/format cleanup</span>
+            <span className="cg-summary-note">· Doesn&apos;t affect scores or payments</span>
+          </div>
+          <span className="cg-note">✓ Original file is never changed</span>
         </div>
-        <p className="cg-summary-text">
-          Spelling, format and typing differences. <strong>They don't affect any agent's score or payment.</strong>
-        </p>
-        <span className="cg-note">✓ Original file is never changed</span>
+
+        <div className="cg-bar no-print">
+          <span className="cg-bar-count tabular-nums">
+            <strong>{fmtInt(selected.length)}</strong> fixes selected ·{" "}
+            <strong>{fmtInt(selectedRows)}</strong> rows
+          </span>
+          <span className="cg-spacer" />
+          <button
+            type="button"
+            className="neutral-btn"
+            onClick={downloadList}
+            disabled={columns.length === 0}
+          >
+            Download replacement list
+          </button>
+          <button
+            type="button"
+            className="secondary-btn"
+            onClick={() => start("download")}
+            disabled={Boolean(busy) || (selected.length === 0 && savedRules.length === 0)}
+          >
+            {busy === "download" ? "Preparing…" : "Download cleaned file"}
+          </button>
+          <button
+            type="button"
+            className="btn-primary-cta"
+            style={{ width: "auto" }}
+            onClick={() => start("apply")}
+            disabled={Boolean(busy) || selected.length === 0}
+          >
+            {busy === "apply" ? "Applying…" : "Apply fixes and re-score"}
+          </button>
+        </div>
       </div>
 
       {columns.length === 0 ? (
@@ -494,33 +529,6 @@ export default function CleanupGuide({ run, onApplied, onError }) {
           })}
         </>
       )}
-
-      <div className="cg-bar no-print">
-        <span className="cg-bar-count tabular-nums">
-          <strong>{fmtInt(selected.length)}</strong> fixes selected · <strong>{fmtInt(selectedRows)}</strong> rows
-        </span>
-        <span className="cg-spacer" />
-        <button type="button" className="neutral-btn" onClick={downloadList} disabled={columns.length === 0}>
-          Download replacement list
-        </button>
-        <button
-          type="button"
-          className="secondary-btn"
-          onClick={() => start("download")}
-          disabled={Boolean(busy) || (selected.length === 0 && savedRules.length === 0)}
-        >
-          {busy === "download" ? "Preparing…" : "Download cleaned file"}
-        </button>
-        <button
-          type="button"
-          className="btn-primary-cta"
-          style={{ width: "auto" }}
-          onClick={() => start("apply")}
-          disabled={Boolean(busy) || selected.length === 0}
-        >
-          {busy === "apply" ? "Applying…" : "Apply fixes and re-score"}
-        </button>
-      </div>
 
       {history.length > 0 && (
         <section className="cg-history" aria-label="Fix history">
