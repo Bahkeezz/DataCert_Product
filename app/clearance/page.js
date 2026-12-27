@@ -524,6 +524,50 @@ export default function ClearanceReportPage() {
     });
   }, [classifiedAgents, statusFilter, searchQuery, sortBy]);
 
+  const selectedReportRows = useMemo(
+    () =>
+      selectedAgentForReport
+        ? flaggedRows.filter(
+            (f) => f.agent_id === selectedAgentForReport && !LEGACY_REMOVED_CODES.has(f.error_code)
+          )
+        : [],
+    [selectedAgentForReport, flaggedRows]
+  );
+  const selectedReportOpenRows = useMemo(
+    () => selectedReportRows.filter((f) => f.resolution_status === "open"),
+    [selectedReportRows]
+  );
+  const selectedReportFlaggedRowCount = useMemo(
+    () => new Set(selectedReportOpenRows.map((f) => f.row_number)).size,
+    [selectedReportOpenRows]
+  );
+  const selectedReportDimGroups = useMemo(
+    () => groupFlagsByDimension(selectedReportRows),
+    [selectedReportRows]
+  );
+  const selectedReportVisibleGroups = useMemo(() => {
+    if (issueDimensionFilter === "all") return selectedReportDimGroups;
+    return selectedReportDimGroups.filter((g) => g.dimension === issueDimensionFilter);
+  }, [selectedReportDimGroups, issueDimensionFilter]);
+  const selectedReportIndex = selectedAgentForReport
+    ? filteredAgents.findIndex((a) => a.agent_id === selectedAgentForReport)
+    : -1;
+  const selectedReportAgent = classifiedAgents.find(
+    (a) => a.agent_id === selectedAgentForReport
+  );
+
+  useEffect(() => {
+    if (!selectedAgentForReport) return;
+    function onKeyDown(e) {
+      if (e.key === "Escape") {
+        setSelectedAgentForReport(null);
+        setClearTarget(null);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedAgentForReport]);
+
   if (isLoading) {
     return (
       <main id="main-content" className="workspace-stack" tabIndex={-1}>
@@ -631,50 +675,6 @@ export default function ClearanceReportPage() {
       </main>
     );
   }
-
-  const selectedReportRows = useMemo(
-    () =>
-      selectedAgentForReport
-        ? flaggedRows.filter(
-            (f) => f.agent_id === selectedAgentForReport && !LEGACY_REMOVED_CODES.has(f.error_code)
-          )
-        : [],
-    [selectedAgentForReport, flaggedRows]
-  );
-  const selectedReportOpenRows = useMemo(
-    () => selectedReportRows.filter((f) => f.resolution_status === "open"),
-    [selectedReportRows]
-  );
-  const selectedReportFlaggedRowCount = useMemo(
-    () => new Set(selectedReportOpenRows.map((f) => f.row_number)).size,
-    [selectedReportOpenRows]
-  );
-  const selectedReportDimGroups = useMemo(
-    () => groupFlagsByDimension(selectedReportRows),
-    [selectedReportRows]
-  );
-  const selectedReportVisibleGroups = useMemo(() => {
-    if (issueDimensionFilter === "all") return selectedReportDimGroups;
-    return selectedReportDimGroups.filter((g) => g.dimension === issueDimensionFilter);
-  }, [selectedReportDimGroups, issueDimensionFilter]);
-  const selectedReportIndex = selectedAgentForReport
-    ? filteredAgents.findIndex((a) => a.agent_id === selectedAgentForReport)
-    : -1;
-  const selectedReportAgent = classifiedAgents.find(
-    (a) => a.agent_id === selectedAgentForReport
-  );
-
-  useEffect(() => {
-    if (!selectedAgentForReport) return;
-    function onKeyDown(e) {
-      if (e.key === "Escape") {
-        setSelectedAgentForReport(null);
-        setClearTarget(null);
-      }
-    }
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedAgentForReport]);
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const shareUrl = approval

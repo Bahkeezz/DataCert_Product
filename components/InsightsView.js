@@ -411,14 +411,10 @@ export default function InsightsView({ run, agents, flaggedRows, dimensions, pas
           issues: ag.issues,
         }));
 
-  const allRankedItems = useMemo(() => [...ranked, ...few], [ranked, few]);
+  const allRankedItems = [...ranked, ...few];
   const hasFewOnMap = Boolean(hasAgents && basis === "agents" && few.length > 0);
-  const visibleIssueDims = useMemo(
-    () =>
-      issueDims.filter((d) =>
-        gridRows.some((r) => r.responses > 0 && ((r.issues[d.key] || 0) / r.responses) * 100 >= 0.05)
-      ),
-    [issueDims, gridRows]
+  const visibleIssueDims = issueDims.filter((d) =>
+    gridRows.some((r) => r.responses > 0 && ((r.issues[d.key] || 0) / r.responses) * 100 >= 0.05)
   );
 
   const c = COUNTRIES[S.country];
