@@ -113,6 +113,8 @@ export default function ClearanceReportPage() {
 
   const [statusFilter, setStatusFilter] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState({ key: "issues", dir: "desc" });
+  const [issueDimensionFilter, setIssueDimensionFilter] = useState("all");
 
   const [selectedAgentForReport, setSelectedAgentForReport] = useState(null);
   const [returnTab, setReturnTab] = useState("overview");
@@ -203,7 +205,10 @@ export default function ClearanceReportPage() {
   function openAgentPanel(kind, agentId, meta = {}) {
     setShowClearedPrintSheet(false);
     if (kind === "report") {
+      setIssueDimensionFilter("all");
+      setClearTarget(null);
       setSelectedAgentForReport(agentId);
+      return;
     } else if (kind === "clear") {
       setReplaceAgentId("");
       setClearTarget({ mode: "agent", agentId, ...meta });
@@ -219,6 +224,14 @@ export default function ClearanceReportPage() {
         .getElementById("agent-panel")
         ?.scrollIntoView({ behavior: "smooth", block: "start" });
     }, 60);
+  }
+
+  function toggleSort(key) {
+    setSortBy((prev) =>
+      prev.key === key
+        ? { key, dir: prev.dir === "desc" ? "asc" : "desc" }
+        : { key, dir: key === "name" ? "asc" : "desc" }
+    );
   }
 
   function copyAgentMessage(ag) {
@@ -475,7 +488,7 @@ export default function ClearanceReportPage() {
 
   const filteredAgents = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return classifiedAgents.filter((ag) => {
+    const list = classifiedAgents.filter((ag) => {
       if (statusFilter !== "all" && ag.tab_bucket !== statusFilter) return false;
       if (!q) return true;
       return (
@@ -484,7 +497,32 @@ export default function ClearanceReportPage() {
         String(ag.agent_contact || "").toLowerCase().includes(q)
       );
     });
-  }, [classifiedAgents, statusFilter, searchQuery]);
+    const effectiveKey =
+      statusFilter === "cleared" && (sortBy.key === "issues" || sortBy.key === "score")
+        ? "rows"
+        : sortBy.key;
+    const mul = sortBy.dir === "asc" ? 1 : -1;
+    const statusOrder = { return_to_field: 0, pending_review: 1, cleared: 2 };
+    return [...list].sort((a, b) => {
+      if (effectiveKey === "issues") {
+        const diff = (a.open_issue_count - b.open_issue_count) * mul;
+        return diff !== 0 ? diff : Number(a.score_pct || 0) - Number(b.score_pct || 0);
+      }
+      if (effectiveKey === "score") {
+        return (Number(a.score_pct || 0) - Number(b.score_pct || 0)) * mul;
+      }
+      if (effectiveKey === "rows") {
+        const diff = (Number(a.clean_rows || 0) - Number(b.clean_rows || 0)) * mul;
+        return diff !== 0 ? diff : (Number(a.total_rows || 0) - Number(b.total_rows || 0)) * mul;
+      }
+      if (effectiveKey === "status") {
+        return ((statusOrder[a.tab_bucket] ?? 9) - (statusOrder[b.tab_bucket] ?? 9)) * mul;
+      }
+      const na = String(a.agent_name || a.agent_id || "");
+      const nb = String(b.agent_name || b.agent_id || "");
+      return na.localeCompare(nb) * mul;
+    });
+  }, [classifiedAgents, statusFilter, searchQuery, sortBy]);
 
   if (isLoading) {
     return (
@@ -594,15 +632,49 @@ export default function ClearanceReportPage() {
     );
   }
 
-  const selectedReportRows = selectedAgentForReport
-    ? flaggedRows.filter((f) => f.agent_id === selectedAgentForReport)
-    : [];
-  const selectedReportOpenRows = selectedReportRows.filter(
-    (f) => f.resolution_status === "open"
+  const selectedReportRows = useMemo(
+    () =>
+      selectedAgentForReport
+        ? flaggedRows.filter(
+            (f) => f.agent_id === selectedAgentForReport && !LEGACY_REMOVED_CODES.has(f.error_code)
+          )
+        : [],
+    [selectedAgentForReport, flaggedRows]
   );
+  const selectedReportOpenRows = useMemo(
+    () => selectedReportRows.filter((f) => f.resolution_status === "open"),
+    [selectedReportRows]
+  );
+  const selectedReportFlaggedRowCount = useMemo(
+    () => new Set(selectedReportOpenRows.map((f) => f.row_number)).size,
+    [selectedReportOpenRows]
+  );
+  const selectedReportDimGroups = useMemo(
+    () => groupFlagsByDimension(selectedReportRows),
+    [selectedReportRows]
+  );
+  const selectedReportVisibleGroups = useMemo(() => {
+    if (issueDimensionFilter === "all") return selectedReportDimGroups;
+    return selectedReportDimGroups.filter((g) => g.dimension === issueDimensionFilter);
+  }, [selectedReportDimGroups, issueDimensionFilter]);
+  const selectedReportIndex = selectedAgentForReport
+    ? filteredAgents.findIndex((a) => a.agent_id === selectedAgentForReport)
+    : -1;
   const selectedReportAgent = classifiedAgents.find(
     (a) => a.agent_id === selectedAgentForReport
   );
+
+  useEffect(() => {
+    if (!selectedAgentForReport) return;
+    function onKeyDown(e) {
+      if (e.key === "Escape") {
+        setSelectedAgentForReport(null);
+        setClearTarget(null);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selectedAgentForReport]);
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   const shareUrl = approval
@@ -643,43 +715,6 @@ export default function ClearanceReportPage() {
           </span>
         </div>
       </section>
-
-      <div className="clr-export-strip no-print">
-        <div className="clr-export-left">
-          <strong>Share or download payment list</strong>
-        </div>
-        <div className="action-bar">
-          <a
-            href={`/api/clearance/${encodeURIComponent(activeRun.id)}/excel`}
-            className="secondary-btn"
-          >
-            Download Excel (.xlsx)
-          </a>
-          <button
-            type="button"
-            className="secondary-btn"
-            onClick={() => {
-              setSelectedAgentForReport(null);
-              setShowClearedPrintSheet(true);
-              setTimeout(() => window.print(), 150);
-            }}
-          >
-            Print / Save PDF
-          </button>
-          <button
-            type="button"
-            className="btn-primary-cta"
-            style={{ width: "auto" }}
-            disabled={isBusy}
-            onClick={() => {
-              setErrorMessage("");
-              setSendOpen(true);
-            }}
-          >
-            Email / Share report
-          </button>
-        </div>
-      </div>
 
       {shareUrl && (
         <div className="clr-share-pill no-print">
@@ -724,14 +759,11 @@ export default function ClearanceReportPage() {
 
       {/* Main Agent Roster */}
       <section className="saas-card roster-card no-print" aria-label="Agents">
-        <div className="slicer-row">
-          <span className="slicer-label" id="status-slicer-label">
-            Status
-          </span>
+        <div className="clr-unified-bar">
           <div
-            className="slicer"
+            className="slicer clr-status-slicer"
             role="radiogroup"
-            aria-labelledby="status-slicer-label"
+            aria-label="Filter agents by payment status"
           >
             {STATUS_TABS.map((t) => (
               <button
@@ -750,10 +782,8 @@ export default function ClearanceReportPage() {
               </button>
             ))}
           </div>
-        </div>
 
-        <div className="roster-toolbar">
-          <div className="roster-search">
+          <div className="roster-search clr-search-flex">
             <svg
               width="16"
               height="16"
@@ -777,51 +807,106 @@ export default function ClearanceReportPage() {
               onChange={(e) => setSearchQuery(e.target.value)}
             />
           </div>
-          <ExportMenu
-            items={[
-              {
-                label: "Preview / print clearance report",
-                icon: "print",
-                onSelect: () => {
-                  setSelectedAgentForReport(null);
-                  setShowClearedPrintSheet((v) => !v);
+
+          <div className="clr-bar-actions">
+            <ExportMenu
+              items={[
+                {
+                  label: "Download Excel (.xlsx)",
+                  icon: "excel",
+                  href: `/api/clearance/${encodeURIComponent(activeRun.id)}/excel`,
                 },
-              },
-              {
-                label: "Download approved CSV",
-                icon: "csv",
-                disabled: tabCounts.cleared === 0,
-                onSelect: () => downloadClearedCsv(),
-              },
-              {
-                label: "Download held / return-to-field CSV",
-                icon: "csv",
-                disabled: heldTotal === 0,
-                onSelect: () => downloadHeldCsv(),
-              },
-            ]}
-          />
+                {
+                  label: "Download approved CSV",
+                  icon: "csv",
+                  disabled: tabCounts.cleared === 0,
+                  onSelect: () => downloadClearedCsv(),
+                },
+                {
+                  label: "Download held / return-to-field CSV",
+                  icon: "csv",
+                  disabled: heldTotal === 0,
+                  onSelect: () => downloadHeldCsv(),
+                },
+                {
+                  label: "Print / Save PDF",
+                  icon: "print",
+                  onSelect: () => {
+                    setSelectedAgentForReport(null);
+                    setShowClearedPrintSheet(true);
+                    setTimeout(() => window.print(), 150);
+                  },
+                },
+              ]}
+            />
+            <button
+              type="button"
+              className="btn-primary-cta clr-share-cta"
+              disabled={isBusy}
+              onClick={() => {
+                setErrorMessage("");
+                setSendOpen(true);
+              }}
+            >
+              Email / Share
+            </button>
+          </div>
         </div>
 
         <div className="table-scroll-wrap">
           {(() => {
             const isClearedTab = statusFilter === "cleared";
             const colCount = isClearedTab ? 4 : 7;
+            const sortGlyph = (k) => {
+              const activeKey =
+                isClearedTab && (sortBy.key === "issues" || sortBy.key === "score")
+                  ? "rows"
+                  : sortBy.key;
+              if (activeKey !== k) return <span className="clr-sort-idle" aria-hidden="true">↕</span>;
+              return (
+                <span className="clr-sort-active" aria-hidden="true">
+                  {sortBy.dir === "asc" ? "▲" : "▼"}
+                </span>
+              );
+            };
             return (
           <table className="audit-table roster-table">
             <thead>
               <tr>
-                <th scope="col">Name</th>
+                <th scope="col">
+                  <button type="button" className="clr-sort-btn" onClick={() => toggleSort("name")}>
+                    <span>Name</span>
+                    {sortGlyph("name")}
+                  </button>
+                </th>
                 <th scope="col" className="num-col">
-                  {isClearedTab ? "Rows entered" : "Rows passed"}
+                  <button type="button" className="clr-sort-btn clr-sort-num" onClick={() => toggleSort("rows")}>
+                    <span>{isClearedTab ? "Rows entered" : "Rows passed"}</span>
+                    {sortGlyph("rows")}
+                  </button>
                 </th>
                 {!isClearedTab && (
                   <>
-                    <th scope="col" className="num-col">Score</th>
-                    <th scope="col" className="num-col">Issues</th>
+                    <th scope="col" className="num-col">
+                      <button type="button" className="clr-sort-btn clr-sort-num" onClick={() => toggleSort("score")}>
+                        <span>Score</span>
+                        {sortGlyph("score")}
+                      </button>
+                    </th>
+                    <th scope="col" className="num-col">
+                      <button type="button" className="clr-sort-btn clr-sort-num" onClick={() => toggleSort("issues")}>
+                        <span>Issues</span>
+                        {sortGlyph("issues")}
+                      </button>
+                    </th>
                   </>
                 )}
-                <th scope="col">Status</th>
+                <th scope="col">
+                  <button type="button" className="clr-sort-btn" onClick={() => toggleSort("status")}>
+                    <span>Status</span>
+                    {sortGlyph("status")}
+                  </button>
+                </th>
                 <th scope="col">Reason / Notes</th>
                 {!isClearedTab && (
                   <th scope="col" className="actions-col">
@@ -943,7 +1028,7 @@ export default function ClearanceReportPage() {
       </section>
 
       <div id="agent-panel" className="workspace-stack">
-        {clearTarget && (
+        {clearTarget && !selectedAgentForReport && (
           <form
             onSubmit={handleManualClearSubmit}
             className="saas-card replace-box no-print"
@@ -1091,181 +1176,349 @@ export default function ClearanceReportPage() {
           </form>
         )}
 
-        {/* Itemized Agent Error Report Sheet */}
-        {selectedAgentForReport && (
-          <section
-            className="printable-sheet"
-            aria-label="Agent Error Report Sheet"
-          >
+      </div>
+
+      {/* Centered Quality-Score-style Issue Breakdown Modal */}
+      {selectedAgentForReport && (
+        <div
+          className="dqs-modal-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="clr-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setSelectedAgentForReport(null);
+              setClearTarget(null);
+            }
+          }}
+        >
+          <div className="dqs-modal-sheet">
             <div className="print-only-header">
               <img src="/logo.svg" alt="DataCert" className="brand-logo" />
               <span className="gate-badge gate-muted">Agent Correction Sheet</span>
             </div>
 
-            <div className="cert-header">
+            <div className="dqs-modal-top">
               <div>
-                <h2 className="section-heading">
-                  Issues for {selectedReportAgent?.agent_name || selectedAgentForReport}
+                <h2 id="clr-modal-title" className="section-heading">
+                  {selectedReportAgent?.agent_name || selectedAgentForReport}
                 </h2>
-                <p className="page-tagline">
-                  {activeRun.project_name} · Agent score:{" "}
-                  {selectedReportAgent
-                    ? `${Number(selectedReportAgent.score_pct).toFixed(1)}%`
-                    : "N/A"}
+                <p className="page-tagline tabular-nums">
+                  {activeRun.project_name} ·{" "}
+                  {selectedReportOpenRows.length > 0
+                    ? `${selectedReportFlaggedRowCount} ${
+                        selectedReportFlaggedRowCount === 1 ? "row has" : "rows have"
+                      } ${selectedReportOpenRows.length} ${
+                        selectedReportOpenRows.length === 1 ? "issue" : "issues"
+                      } to fix`
+                    : `Score: ${
+                        selectedReportAgent
+                          ? `${Number(selectedReportAgent.score_pct).toFixed(1)}%`
+                          : "N/A"
+                      }`}
                 </p>
               </div>
-              <div className="action-bar no-print">
-                {selectedReportOpenRows.length > 0 && (
-                  <>
-                    <button
-                      type="button"
-                      className="btn-primary-cta"
-                      style={{ width: "auto" }}
-                      onClick={() => {
-                        const isHighRisk =
-                          Number(selectedReportAgent?.score_pct || 0) < 80 ||
-                          Boolean(selectedReportAgent?.has_integrity_flag);
-                        openAgentPanel("clear", selectedAgentForReport, {
-                          label:
-                            selectedReportAgent?.agent_name ||
-                            selectedAgentForReport,
-                          isHighRisk,
-                        });
-                      }}
-                    >
-                      Mark all as OK
-                    </button>
-                    <button
-                      type="button"
-                      className="secondary-btn"
-                      onClick={() =>
-                        copyText(
-                          "agentErr",
-                          buildAgentErrorMessage({
-                            agentId: selectedAgentForReport,
-                            agentName: selectedReportAgent?.agent_name,
-                            projectName: activeRun.project_name,
-                            openFlags: selectedReportOpenRows,
-                          })
-                        )
-                      }
-                    >
-                      {copiedKey === "agentErr"
-                        ? "Copied!"
-                        : "Copy message for agent"}
-                    </button>
-                  </>
-                )}
-                <ExportMenu
-                  items={[
-                    {
-                      label: "Print this report",
-                      icon: "print",
-                      onSelect: () => {
-                        setShowClearedPrintSheet(false);
-                        setTimeout(() => window.print(), 120);
-                      },
-                    },
-                    {
-                      label: "Download CSV",
-                      icon: "csv",
-                      onSelect: () =>
-                        downloadCsv(
-                          `${selectedAgentForReport.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-error-report.csv`,
-                          ["Row #", "Unique Key", "Dimension", "Status", "Issue Details"],
-                          selectedReportRows.map((r) => [
-                            r.row_number,
-                            r.unique_key_value,
-                            DIMENSION_LABELS[r.dimension_name] || r.dimension_name,
-                            r.resolution_status,
-                            r.error_message,
-                          ])
-                        ),
-                    },
-                  ]}
-                />
+
+              <div className="dqs-modal-nav no-print">
                 <button
                   type="button"
-                  className="neutral-btn"
-                  onClick={() => setSelectedAgentForReport(null)}
+                  className="neutral-btn dqs-step-btn"
+                  disabled={selectedReportIndex <= 0}
+                  aria-label="Previous person"
+                  onClick={() => {
+                    if (selectedReportIndex > 0) {
+                      setClearTarget(null);
+                      setIssueDimensionFilter("all");
+                      setSelectedAgentForReport(filteredAgents[selectedReportIndex - 1].agent_id);
+                    }
+                  }}
                 >
-                  Close
+                  ‹ Prev
+                </button>
+                <button
+                  type="button"
+                  className="neutral-btn dqs-step-btn"
+                  disabled={
+                    selectedReportIndex < 0 || selectedReportIndex >= filteredAgents.length - 1
+                  }
+                  aria-label="Next person"
+                  onClick={() => {
+                    if (
+                      selectedReportIndex >= 0 &&
+                      selectedReportIndex < filteredAgents.length - 1
+                    ) {
+                      setClearTarget(null);
+                      setIssueDimensionFilter("all");
+                      setSelectedAgentForReport(filteredAgents[selectedReportIndex + 1].agent_id);
+                    }
+                  }}
+                >
+                  Next ›
+                </button>
+                <button
+                  type="button"
+                  className="neutral-btn dqs-close-btn"
+                  aria-label="Close breakdown"
+                  onClick={() => {
+                    setSelectedAgentForReport(null);
+                    setClearTarget(null);
+                  }}
+                >
+                  Close ×
                 </button>
               </div>
             </div>
 
-            {selectedReportRows.length === 0 ? (
-              <div className="clean-audit-banner">
-                No issues for {selectedReportAgent?.agent_name || selectedAgentForReport}. Approved for payment.
-              </div>
-            ) : (
-              <div className="dim-breakdown-stack">
-                {groupFlagsByDimension(selectedReportRows).map((grp) => (
-                  <div key={grp.dimension} className="dim-breakdown-card">
-                    <div className="table-card-header">
-                      <h3 className="card-subheading">
-                        {grp.label} ({grp.rows.length})
-                      </h3>
-                      <span className="dim-pill">{grp.label}</span>
-                    </div>
-                    <div className="table-scroll-wrap">
-                      <table className="audit-table">
-                        <thead>
-                          <tr>
-                            <th scope="col">Row #</th>
-                            <th scope="col">Response ID</th>
-                            <th scope="col">Status</th>
-                            <th scope="col">What to fix</th>
-                            <th scope="col" className="no-print">
-                              Row Action
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {grp.rows.map((item) => (
-                            <tr key={item.id}>
-                              <td className="row-num-cell">#{item.row_number}</td>
-                              <td className="key-cell">{item.unique_key_value}</td>
-                              <td className="agent-cell">{item.resolution_status}</td>
-                              <td className="issue-cell">
-                                {item.error_message}
-                                {item.resolution_note ? ` [${item.resolution_note}]` : ""}
-                              </td>
-                              <td className="no-print">
-                                {item.resolution_status === "open" ? (
-                                  <button
-                                    type="button"
-                                    className="neutral-btn"
-                                    onClick={() => {
-                                      setClearTarget({
-                                        mode: "row",
-                                        agentId: selectedAgentForReport,
-                                        rowId: item.id,
-                                        isHighRisk: item.dimension_name === "integrity",
-                                      });
-                                      setClearReason("");
-                                      setIntegrityConfirmed(false);
-                                    }}
-                                  >
-                                    Mark OK
-                                  </button>
-                                ) : (
-                                  "Resolved"
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
+            <div className="dqs-modal-actions no-print">
+              {selectedReportOpenRows.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    className="btn-primary-cta"
+                    style={{ width: "auto" }}
+                    onClick={() => {
+                      const isHighRisk =
+                        Number(selectedReportAgent?.score_pct || 0) < 80 ||
+                        Boolean(selectedReportAgent?.has_integrity_flag);
+                      setClearTarget({
+                        mode: "agent",
+                        agentId: selectedAgentForReport,
+                        label: selectedReportAgent?.agent_name || selectedAgentForReport,
+                        isHighRisk,
+                      });
+                      setClearReason("");
+                      setIntegrityConfirmed(false);
+                    }}
+                  >
+                    Mark all as OK
+                  </button>
+                  <button
+                    type="button"
+                    className="secondary-btn"
+                    onClick={() =>
+                      copyText(
+                        "agentErr",
+                        buildAgentErrorMessage({
+                          agentId: selectedAgentForReport,
+                          agentName: selectedReportAgent?.agent_name,
+                          projectName: activeRun.project_name,
+                          openFlags: selectedReportOpenRows,
+                        })
+                      )
+                    }
+                  >
+                    {copiedKey === "agentErr" ? "Copied ✓" : "Copy message"}
+                  </button>
+                </>
+              )}
+              <ExportMenu
+                items={[
+                  {
+                    label: "Print this report",
+                    icon: "print",
+                    onSelect: () => {
+                      setShowClearedPrintSheet(false);
+                      setTimeout(() => window.print(), 120);
+                    },
+                  },
+                  {
+                    label: "Download CSV",
+                    icon: "csv",
+                    onSelect: () =>
+                      downloadCsv(
+                        `${selectedAgentForReport.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-error-report.csv`,
+                        ["Row #", "Unique Key", "Dimension", "Status", "Issue Details"],
+                        selectedReportRows.map((r) => [
+                          r.row_number,
+                          r.unique_key_value,
+                          DIMENSION_LABELS[r.dimension_name] || r.dimension_name,
+                          r.resolution_status,
+                          r.error_message,
+                        ])
+                      ),
+                  },
+                ]}
+              />
+            </div>
 
-        {/* Full Payment Clearance Printable Report (Approved + Held Return to Field) */}
+            <div className="dqs-modal-body">
+              {clearTarget && (
+                <form
+                  onSubmit={handleManualClearSubmit}
+                  className="saas-card replace-box no-print"
+                  style={{ marginBottom: "16px" }}
+                >
+                  <div className="field-label-row">
+                    <span className="field-label">
+                      {clearTarget.mode === "agent"
+                        ? `Mark all issues for ${clearTarget.label || clearTarget.agentId} as OK`
+                        : `Mark this row as OK (${clearTarget.agentId})`}
+                    </span>
+                    <button
+                      type="button"
+                      className="link-inline-btn"
+                      onClick={() => {
+                        setClearTarget(null);
+                        setClearReason("");
+                        setIntegrityConfirmed(false);
+                      }}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                  {clearTarget.isHighRisk && (
+                    <div className="warning-banner" style={{ marginBottom: "4px" }}>
+                      <label className="fcx-check-inline" style={{ color: "#92400E" }}>
+                        <input
+                          type="checkbox"
+                          checked={integrityConfirmed}
+                          onChange={(e) => setIntegrityConfirmed(e.target.checked)}
+                        />
+                        <span>
+                          High-risk alert (score under 80% or Integrity/GPS flag). Confirm you verified these rows before passing.
+                        </span>
+                      </label>
+                    </div>
+                  )}
+                  <div className="dqs-preset-chips">
+                    {PRESET_REASONS.map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        className={`dqs-preset-chip ${clearReason === preset ? "is-active" : ""}`}
+                        onClick={() => setClearReason(preset)}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+                  <input
+                    type="text"
+                    className="saas-input"
+                    placeholder="Audit reason required (min 4 characters)"
+                    value={clearReason}
+                    onChange={(e) => setClearReason(e.target.value)}
+                  />
+                  <button
+                    type="submit"
+                    className="secondary-btn"
+                    style={{ alignSelf: "flex-start" }}
+                    disabled={
+                      isBusy ||
+                      clearReason.trim().length < 4 ||
+                      (Boolean(clearTarget.isHighRisk) && !integrityConfirmed)
+                    }
+                  >
+                    {isBusy ? "Saving..." : "Confirm & mark OK"}
+                  </button>
+                </form>
+              )}
+
+              {selectedReportRows.length === 0 ? (
+                <div className="clean-audit-banner">
+                  No issues for {selectedReportAgent?.agent_name || selectedAgentForReport}. Approved for payment.
+                </div>
+              ) : (
+                <>
+                  {selectedReportDimGroups.length > 1 && (
+                    <div
+                      className="slicer-pills no-print"
+                      role="group"
+                      aria-label="Filter issues by dimension"
+                      style={{ marginBottom: "14px" }}
+                    >
+                      <button
+                        type="button"
+                        className={`slicer-pill ${
+                          issueDimensionFilter === "all" ? "slicer-pill-active" : ""
+                        }`}
+                        onClick={() => setIssueDimensionFilter("all")}
+                      >
+                        All ({selectedReportRows.length})
+                      </button>
+                      {selectedReportDimGroups.map((dimGroup) => (
+                        <button
+                          key={dimGroup.dimension}
+                          type="button"
+                          className={`slicer-pill ${
+                            issueDimensionFilter === dimGroup.dimension ? "slicer-pill-active" : ""
+                          }`}
+                          onClick={() => setIssueDimensionFilter(dimGroup.dimension)}
+                        >
+                          {dimGroup.label} ({dimGroup.rows.length})
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="dim-breakdown-stack">
+                    {selectedReportVisibleGroups.map((grp) => (
+                      <div key={grp.dimension} className="dim-breakdown-card">
+                        <div className="table-card-header">
+                          <h3 className="card-subheading">
+                            {grp.label} Errors ({grp.rows.length})
+                          </h3>
+                          <span className="dim-pill">{grp.label}</span>
+                        </div>
+                        <div className="table-scroll-wrap">
+                          <table className="audit-table">
+                            <thead>
+                              <tr>
+                                <th scope="col">Row #</th>
+                                <th scope="col">Response ID</th>
+                                <th scope="col">What to fix</th>
+                                <th scope="col" className="no-print">
+                                  Row Action
+                                </th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {grp.rows.map((item) => (
+                                <tr key={item.id}>
+                                  <td className="row-num-cell">#{item.row_number}</td>
+                                  <td className="key-cell">{item.unique_key_value}</td>
+                                  <td className="issue-cell">
+                                    {item.error_message}
+                                    {item.resolution_note ? ` [${item.resolution_note}]` : ""}
+                                  </td>
+                                  <td className="no-print">
+                                    {item.resolution_status === "open" ? (
+                                      <button
+                                        type="button"
+                                        className="neutral-btn"
+                                        onClick={() => {
+                                          setClearTarget({
+                                            mode: "row",
+                                            agentId: selectedAgentForReport,
+                                            rowId: item.id,
+                                            isHighRisk: item.dimension_name === "integrity",
+                                          });
+                                          setClearReason("");
+                                          setIntegrityConfirmed(false);
+                                        }}
+                                      >
+                                        Mark as OK
+                                      </button>
+                                    ) : (
+                                      "Resolved"
+                                    )}
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Full Payment Clearance Printable Report (Approved + Held Return to Field) */}
         {showClearedPrintSheet && (
           <section
             className="printable-sheet"
@@ -1405,7 +1658,6 @@ export default function ClearanceReportPage() {
             )}
           </section>
         )}
-      </div>
 
       {/* Optional Share / Email Dialog */}
       <dialog

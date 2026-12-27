@@ -12,7 +12,7 @@ const AreaMap = dynamic(() => import("./AreaMap"), {
 });
 
 const FEW = 5; // areas with fewer agents are shown but not ranked
-const SEQ = ["#D3E8DA", "#A3CDB2", "#6FAE88", "#3A8A5F", "#185C3A"]; // forest, light -> dark
+const SEQ = ["#B7DFC3", "#88C59B", "#52A26E", "#2A7D4D", "#164A2C"]; // forest, light -> dark (crisp contrast)
 const FEWFILL = "#CBD5E1";
 const ISEQ = ["#FFF7E6", "#FDE3B0", "#F8C36B", "#E0A526", "#B45309"]; // amber, light -> dark
 const IBINS = [2, 4, 7, 10];

@@ -155,7 +155,7 @@ export default function AreaMap({
               { type: "FeatureCollection", features: otherFeatures },
               {
                 interactive: false,
-                style: { color: "#EAEEF0", weight: 1, fillColor: "#EAEEF0", fillOpacity: 1 },
+                style: { color: "#E4E8ED", weight: 1, fillColor: "#E4E8ED", fillOpacity: 1 },
               }
             ).addTo(group);
           }
@@ -172,7 +172,7 @@ export default function AreaMap({
                 const s = styleRef.current?.(f.properties.name, code);
                 return s
                   ? { color: "#fff", weight: 1, fillColor: s.fill, fillOpacity: 1 }
-                  : { color: "#D5DBE1", weight: 0.5, fillColor: NODATA, fillOpacity: 1 };
+                  : { color: "#CBD5E1", weight: 0.7, fillColor: "#F3F5F7", fillOpacity: 1 };
               },
               onEachFeature: (f, l) => {
                 const name = f.properties.name;
@@ -195,7 +195,7 @@ export default function AreaMap({
                     target.setStyle(
                       s
                         ? { color: "#fff", weight: 1, fillColor: s.fill, fillOpacity: 1 }
-                        : { color: "#D5DBE1", weight: 0.5, fillColor: NODATA, fillOpacity: 1 }
+                        : { color: "#CBD5E1", weight: 0.7, fillColor: "#F3F5F7", fillOpacity: 1 }
                     );
                   }
                 });
