@@ -94,7 +94,7 @@ export default function CleanupGuide({ run, onApplied, onError }) {
   const platform = run?.source_config?.platform || "";
   const isLive = Boolean(run?.source_config?.platform);
 
-  const [open, setOpen] = useState(() => new Set(columns[0] ? [`${columns[0].kind}|${columns[0].column}`] : []));
+  const [open, setOpen] = useState(() => new Set());
   const [edits, setEdits] = useState({}); // key -> { replace, on }
   const [phoneStyle, setPhoneStyle] = useState("local");
   const [colOff, setColOff] = useState({}); // whole-column fixes switched off
@@ -110,7 +110,7 @@ export default function CleanupGuide({ run, onApplied, onError }) {
   useEffect(() => {
     setEdits({});
     setColOff({});
-    setOpen(new Set(columns[0] ? [`${columns[0].kind}|${columns[0].column}`] : []));
+    setOpen(new Set());
   }, [run?.id, columns]);
 
   useEffect(() => {
