@@ -732,18 +732,6 @@ export default function InsightsView({ run, agents, flaggedRows, dimensions, pas
                       </tr>
                     ))}
                   </tbody>
-                  {allRankedItems.length > 1 && (
-                    <tfoot>
-                      <tr className="tv-total-row">
-                        <td>All {fmtInt(allRankedItems.length)} {lower(level.many)}</td>
-                        {level.key === "c" && <td />}
-                        {hasAgents && <td className="num">{fmtInt(sm.n)}</td>}
-                        {hasAgents && <td className="num">{fmtPct(sm.passAgents)}</td>}
-                        <td className="num">{fmtPct(sm.passResponses)}</td>
-                        {hasAgents && <td className="num">{fmtPct(sm.avg)}</td>}
-                      </tr>
-                    </tfoot>
-                  )}
                 </table>
               </div>
             ) : level ? (
