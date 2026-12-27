@@ -407,6 +407,27 @@ export default function InsightsView({ run, agents, flaggedRows, dimensions, pas
           issues: ag.issues,
         }));
 
+  const allRankedItems = useMemo(() => [...ranked, ...few], [ranked, few]);
+  const showShortSummary = Boolean(level && allRankedItems.length > 0 && allRankedItems.length <= 4);
+  const hasFewOnMap = Boolean(hasAgents && basis === "agents" && few.length > 0);
+  const visibleIssueDims = useMemo(() => {
+    const nonEmpty = issueDims.filter((d) =>
+      gridRows.some((r) => r.responses > 0 && ((r.issues[d.key] || 0) / r.responses) * 100 >= 0.05)
+    );
+    return nonEmpty;
+  }, [issueDims, gridRows]);
+  const hasGridPrimaryHighlight = useMemo(
+    () =>
+      visibleIssueDims.length > 0 &&
+      gridRows.some((r) => {
+        const pcts = visibleIssueDims.map((d) =>
+          r.responses ? ((r.issues[d.key] || 0) / r.responses) * 100 : 0
+        );
+        return Math.max(...pcts, 0) >= 4;
+      }),
+    [visibleIssueDims, gridRows]
+  );
+
   const c = COUNTRIES[S.country];
   const crumbs = [{ label: "All countries", go: () => setS({ country: "ALL", state: null, lga: null }) }];
   if (S.country !== "ALL") crumbs.push({ label: c?.name || S.country, go: () => setS({ ...S, state: null, lga: null }) });
@@ -626,35 +647,69 @@ export default function InsightsView({ run, agents, flaggedRows, dimensions, pas
           </div>
 
           {level && tableView ? (
-            <div className="table-scroll-wrap ins-tv-wrap">
-              <table className="tv">
-                <thead>
-                  <tr>
-                    <th scope="col">{level.one}</th>
-                    {level.key === "c" && <th scope="col">Covers</th>}
-                    {hasAgents && <th scope="col" className="num">Agents</th>}
-                    {hasAgents && <th scope="col" className="num">Ready to pay</th>}
-                    <th scope="col" className="num">Responses passed</th>
-                    {hasAgents && <th scope="col" className="num">Avg score</th>}
-                  </tr>
-                </thead>
-                <tbody>
-                  {[...ranked, ...few].map((g) => (
-                    <tr key={g.key}>
-                      <td>
-                        {g.name}
-                        {isFew(g.sm) && <span className="few-tag">few agents</span>}
-                      </td>
-                      {level.key === "c" && <td>{coverageText(g.key, () => true)}</td>}
-                      {hasAgents && <td className="num">{fmtInt(g.sm.n)}</td>}
-                      {hasAgents && <td className="num">{fmtPct(g.sm.passAgents)}</td>}
-                      <td className="num">{fmtPct(g.sm.passResponses)}</td>
-                      {hasAgents && <td className="num">{fmtPct(g.sm.avg)}</td>}
+            <>
+              <div className="table-scroll-wrap ins-tv-wrap">
+                <table className="tv">
+                  <thead>
+                    <tr>
+                      <th scope="col">{level.one}</th>
+                      {level.key === "c" && <th scope="col">Covers</th>}
+                      {hasAgents && <th scope="col" className="num">Agents</th>}
+                      {hasAgents && <th scope="col" className="num">Ready to pay</th>}
+                      <th scope="col" className="num">Responses passed</th>
+                      {hasAgents && <th scope="col" className="num">Avg score</th>}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+                  </thead>
+                  <tbody>
+                    {allRankedItems.map((g) => (
+                      <tr key={g.key}>
+                        <td>
+                          {g.name}
+                          {isFew(g.sm) && <span className="few-tag">few agents</span>}
+                        </td>
+                        {level.key === "c" && <td>{coverageText(g.key, () => true)}</td>}
+                        {hasAgents && <td className="num">{fmtInt(g.sm.n)}</td>}
+                        {hasAgents && <td className="num">{fmtPct(g.sm.passAgents)}</td>}
+                        <td className="num">{fmtPct(g.sm.passResponses)}</td>
+                        {hasAgents && <td className="num">{fmtPct(g.sm.avg)}</td>}
+                      </tr>
+                    ))}
+                  </tbody>
+                  {allRankedItems.length > 1 && (
+                    <tfoot>
+                      <tr className="tv-total-row">
+                        <td>All {fmtInt(allRankedItems.length)} {lower(level.many)}</td>
+                        {level.key === "c" && <td />}
+                        {hasAgents && <td className="num">{fmtInt(sm.n)}</td>}
+                        {hasAgents && <td className="num">{fmtPct(sm.passAgents)}</td>}
+                        <td className="num">{fmtPct(sm.passResponses)}</td>
+                        {hasAgents && <td className="num">{fmtPct(sm.avg)}</td>}
+                      </tr>
+                    </tfoot>
+                  )}
+                </table>
+              </div>
+              {showShortSummary && (
+                <div className="ins-mini-summary">
+                  <div className="ins-mini-tile">
+                    <span className="ins-mini-label">Top {lower(level.one)}</span>
+                    <strong className="ins-mini-val">
+                      {best ? `${best.name} (${fmtPct(metric(best.sm))})` : "--"}
+                    </strong>
+                  </div>
+                  <div className="ins-mini-tile">
+                    <span className="ins-mini-label">Needs attention</span>
+                    <strong className="ins-mini-val warn">
+                      {worst ? `${worst.name} (${fmtPct(metric(worst.sm))})` : "--"}
+                    </strong>
+                  </div>
+                  <div className="ins-mini-tile">
+                    <span className="ins-mini-label">Main issue</span>
+                    <strong className="ins-mini-val">{scopeProblem?.label || "None"}</strong>
+                  </div>
+                </div>
+              )}
+            </>
           ) : level ? (
             <>
               <div className="bars">
@@ -673,6 +728,53 @@ export default function InsightsView({ run, agents, flaggedRows, dimensions, pas
               </div>
               <BarAxis />
               <p className="card-sub ins-note">Grey line: {passMark}% pass mark.</p>
+              {showShortSummary && (
+                <div className="ins-area-breakdown">
+                  <div className="ins-area-breakdown-title">{level.one} summary</div>
+                  <div className="ins-area-breakdown-list">
+                    {allRankedItems.map((g) => {
+                      const topIssue = mainProblem(g.sm);
+                      const subCoverage =
+                        level.key === "c"
+                          ? coverageText(g.key, () => true)
+                          : level.key === "s"
+                            ? (() => {
+                                const n = new Set(
+                                  areas.filter((a) => a.c === g.cc && a.s === g.key && a.l).map((a) => a.l)
+                                ).size;
+                                const w = levelWords(g.cc, 2);
+                                return n > 0 ? `${n} ${n === 1 ? lower(w.one) : lower(w.many)}` : "";
+                              })()
+                            : "";
+                      return (
+                        <button
+                          key={g.key}
+                          type="button"
+                          className="ins-area-card"
+                          onClick={() => drill(g)}
+                        >
+                          <div className="ins-area-card-main">
+                            <div className="ins-area-card-name">
+                              <strong>{g.name}</strong>
+                              {subCoverage && <span> · {subCoverage}</span>}
+                            </div>
+                            <div className="ins-area-card-meta">
+                              {hasAgents && `${g.sm.ready}/${g.sm.n} agents ready · `}
+                              {`${fmtPct(g.sm.passResponses)} responses passed`}
+                              {topIssue ? ` · Primary issue: ${topIssue.label}` : ""}
+                            </div>
+                          </div>
+                          {hasAgents && (
+                            <span className="ins-area-card-avg tabular-nums">
+                              Avg {fmtPct(g.sm.avg)}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
             </>
           ) : (
             <>
@@ -748,51 +850,61 @@ export default function InsightsView({ run, agents, flaggedRows, dimensions, pas
           </div>
           {level && (
             <div className="seq-legend" aria-label="Map key">
-              {[`Below ${bins[0]}%`, `${bins[0]}-${bins[1]}%`, `${bins[1]}-${bins[2]}%`, `${bins[2]}-${bins[3]}%`, `${bins[3]}% +`].map((t, i) => (
-                <span key={t} className="sw">
-                  <i style={{ background: SEQ[i] }} />
-                  {t}
-                </span>
-              ))}
-              <span className="nodata">
-                <i />
-                No data
-              </span>
-              {hasAgents && basis === "agents" && (
+              <div className="seq-scale">
+                {[`<${bins[0]}%`, `${bins[0]}–${bins[1]}%`, `${bins[1]}–${bins[2]}%`, `${bins[2]}–${bins[3]}%`, `${bins[3]}%+`].map((t, i) => (
+                  <span key={t} className="sw">
+                    <i style={{ background: SEQ[i] }} />
+                    {t}
+                  </span>
+                ))}
+              </div>
+              <div className="seq-extras">
+                {hasFewOnMap && (
+                  <span className="nodata">
+                    <i style={{ background: FEWFILL, borderColor: FEWFILL }} />
+                    Few agents
+                  </span>
+                )}
                 <span className="nodata">
-                  <i style={{ background: FEWFILL, borderColor: FEWFILL }} />
-                  Few agents
+                  <i />
+                  No data
                 </span>
-              )}
+              </div>
             </div>
           )}
         </section>
       </div>
 
       {/* Issue grid */}
-      {issueDims.length > 0 && (
+      {visibleIssueDims.length > 0 && (
         <section className="ins-card ins-full">
           <div className="ins-card-head">
             <div>
               <h2 className="card-title">
-                {level ? `Where the problems are, by ${lower(level.one)}` : `Where the problems are, by agent in ${S.lga}`}
+                {level ? `Where the problems are by ${lower(level.one)}` : `Where the problems are by agent in ${S.lga}`}
               </h2>
-              <p className="card-sub">% of responses with each field problem. Desk fixes are not counted.</p>
+              <p className="card-sub">% of responses with each field problem.</p>
             </div>
+            {hasGridPrimaryHighlight && (
+              <span className="ins-top-pill">
+                <i aria-hidden="true" />
+                {level ? `Primary issue per ${lower(level.one)}` : "Primary issue per agent"}
+              </span>
+            )}
           </div>
           <div className="grid-wrap">
             <table className="igrid">
               <thead>
                 <tr>
                   <th scope="col">{level ? level.one : "Agent"}</th>
-                  {issueDims.map((d) => (
+                  {visibleIssueDims.map((d) => (
                     <th scope="col" key={d.key}>{d.label}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {gridRows.map((r) => {
-                  const pcts = issueDims.map((d) => (r.responses ? ((r.issues[d.key] || 0) / r.responses) * 100 : 0));
+                  const pcts = visibleIssueDims.map((d) => (r.responses ? ((r.issues[d.key] || 0) / r.responses) * 100 : 0));
                   const topIdx = pcts.indexOf(Math.max(...pcts));
                   return (
                     <tr key={r.name} className={r.onClick ? "click" : ""}>
@@ -809,7 +921,7 @@ export default function InsightsView({ run, agents, flaggedRows, dimensions, pas
                       {pcts.map((p, i) => {
                         const bg = ISEQ[IBINS.filter((b) => p >= b).length];
                         const dark = ISEQ.indexOf(bg) >= 3;
-                        const d = issueDims[i];
+                        const d = visibleIssueDims[i];
                         return (
                           <td
                             key={d.key}
@@ -839,16 +951,14 @@ export default function InsightsView({ run, agents, flaggedRows, dimensions, pas
             </table>
           </div>
           <div className="seq-legend" aria-label="Grid key">
-            {["Under 2%", "2-4%", "4-7%", "7-10%", "10% +"].map((t, i) => (
-              <span key={t} className="sw">
-                <i style={{ background: ISEQ[i] }} />
-                {t}
-              </span>
-            ))}
-            <span className="nodata">
-              <i style={{ background: "#fff", border: "2px solid #7C2D12" }} />
-              Biggest problem in that row
-            </span>
+            <div className="seq-scale">
+              {["<2%", "2–4%", "4–7%", "7–10%", "10%+"].map((t, i) => (
+                <span key={t} className="sw">
+                  <i style={{ background: ISEQ[i] }} />
+                  {t}
+                </span>
+              ))}
+            </div>
           </div>
         </section>
       )}

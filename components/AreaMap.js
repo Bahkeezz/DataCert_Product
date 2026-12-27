@@ -52,7 +52,7 @@ export default function AreaMap({ cc, level, state = null, highlight = null, are
           zoomControl: true,
           attributionControl: true,
           scrollWheelZoom: false,
-          zoomSnap: 0.25,
+          zoomSnap: 0.1,
         });
         map.attributionControl.setPrefix(false);
         map.attributionControl.addAttribution("Boundaries: geoBoundaries");
@@ -156,7 +156,7 @@ export default function AreaMap({ cc, level, state = null, highlight = null, are
           ? layer
           : L.geoJSON({ type: "FeatureCollection", features: inData });
       const bounds = fitLayer.getBounds();
-      if (bounds.isValid()) map.fitBounds(bounds.pad(level === 2 ? 0.04 : 0.3));
+      if (bounds.isValid()) map.fitBounds(bounds.pad(0.05));
     })();
     return () => {
       cancelled = true;
