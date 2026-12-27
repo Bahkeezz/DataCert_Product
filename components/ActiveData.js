@@ -121,8 +121,8 @@ export default function ActiveData({ live = [], onRefreshList }) {
 
   const rangeLabel =
     live.length <= PAGE_SIZE
-      ? `Showing ${live.length} of ${live.length} active datasets`
-      : `Showing ${startIdx + 1}-${startIdx + pageRows.length} of ${live.length} active datasets`;
+      ? `Showing ${live.length} of ${live.length} live datasets`
+      : `Showing ${startIdx + 1}-${startIdx + pageRows.length} of ${live.length} live datasets`;
 
   return (
     <section className="ld-section" aria-labelledby="active-data-title">
@@ -131,7 +131,7 @@ export default function ActiveData({ live = [], onRefreshList }) {
           <span className="active-data-dot" aria-hidden="true" />
           <span>Live datasets</span>
         </h2>
-        <span className="ld-tab-count">{live.length} active</span>
+        <span className="ld-tab-count">{live.length} live</span>
       </div>
 
       {notice && (

@@ -239,7 +239,7 @@ export default function HomeDashboard({ userName = "" }) {
       icon: "db",
       text: "Scan row-level records, detect errors, and score agent inputs.",
       stats: latest ? [`${n(latest.rows)} rows processed`, `${pct(latest.score)} score`] : data ? ["No data checked yet"] : [],
-      badge: counts.liveSources > 0 ? { label: "Active", tone: "info" } : null,
+      badge: counts.liveSources > 0 ? { label: `${counts.liveSources} Live`, tone: "info" } : null,
       cta: "Run data verification",
       href: "/check-data",
     },

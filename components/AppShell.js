@@ -9,7 +9,7 @@ import Navbar from "./Navbar";
 const NAV_ITEMS = [
   { href: "/", label: "Home", icon: "home", hue: "score" },
   { href: "/form-checker", label: "Check a form", icon: "clipboard", hue: "form", badge: "pendingForms", unit: "pending" },
-  { href: "/check-data", label: "Check data", icon: "upload", hue: "upload", also: ["/dqa-score"], badge: "liveSources", unit: "active" },
+  { href: "/check-data", label: "Check data", icon: "upload", hue: "upload", also: ["/dqa-score"], badge: "liveSources", unit: "live" },
   { href: "/clearance", label: "Approve payments", icon: "card", hue: "pay", badge: "readyAgents", unit: "ready" },
   { href: "/history", label: "Past checks", icon: "history", hue: "history" },
 ];
