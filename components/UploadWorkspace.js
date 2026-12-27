@@ -348,10 +348,6 @@ export default function UploadWorkspace({ initialRunId = "" }) {
   const [passMark, setPassMark] = useState(95);
   const [minInterviewMinutes, setMinInterviewMinutes] = useState(""); // blank = automatic
 
-  const [savedMappings, setSavedMappings] = useState([]);
-  const [selectedSavedTemplate, setSelectedSavedTemplate] = useState("");
-  const [templateName, setTemplateName] = useState("");
-
   // KoboToolbox Live API state
   const [koboServerUrl, setKoboServerUrl] = useState("https://kf.kobotoolbox.org");
   const [koboApiToken, setKoboApiToken] = useState("");
@@ -453,8 +449,6 @@ export default function UploadWorkspace({ initialRunId = "" }) {
     setScoringMode("weighted");
     setPassMark(95);
     setMinInterviewMinutes("");
-    setSelectedSavedTemplate("");
-    setTemplateName("");
     setKoboApiToken("");
     setKoboAssetUid("");
     setKoboPreviewInfo("");
@@ -520,7 +514,6 @@ export default function UploadWorkspace({ initialRunId = "" }) {
             );
             return;
           }
-          setSavedMappings(runData.savedMappings || []);
 
           const run = runData.activeRun;
           const cm = run.column_mapping || {};
@@ -579,7 +572,6 @@ export default function UploadWorkspace({ initialRunId = "" }) {
           setDetectedColumns(headers);
           setColumnMapping(restoredMapping);
           setGpsMode(restoredGpsMode);
-          setTemplateName(cm.template_name || "");
 
           if (run.source_type === "kobo_api") {
             setKoboServerUrl(sc.serverUrl || "https://kf.kobotoolbox.org");
@@ -628,9 +620,6 @@ export default function UploadWorkspace({ initialRunId = "" }) {
           }
 
           setCurrentStep(headers.length > 0 ? 2 : 1);
-          setDraftNotice(
-            `Editing "${run.project_name}". Switch between Step 1, Step 2, and Step 3 freely, then click Save & re-score dataset.`
-          );
           return;
         } catch {
           if (!cancelled) {
@@ -638,22 +627,6 @@ export default function UploadWorkspace({ initialRunId = "" }) {
           }
           return;
         }
-      }
-
-      try {
-        const res = await fetch("/api/dqa-runs?settingsOnly=1", { cache: "no-store" });
-        if (res.status === 401) {
-          window.location.assign("/login");
-          return;
-        }
-        if (res.ok) {
-          const data = await res.json();
-          if (!cancelled) {
-            setSavedMappings(data.savedMappings || []);
-          }
-        }
-      } catch {
-        // Ignore template load errors
       }
 
       // Back from Zoho sign-in
@@ -693,7 +666,6 @@ export default function UploadWorkspace({ initialRunId = "" }) {
           setDetectedColumns(draft.detectedColumns || []);
           setColumnMapping({ ...EMPTY_MAPPING, ...(draft.columnMapping || {}) });
           setGpsMode(draft.gpsMode || "single");
-          setTemplateName(draft.templateName || "");
           setKoboServerUrl(draft.koboServerUrl || "https://kf.kobotoolbox.org");
           setKoboAssetUid(draft.koboAssetUid || "");
           setKoboPreviewInfo(draft.koboPreviewInfo || "");
@@ -945,37 +917,6 @@ export default function UploadWorkspace({ initialRunId = "" }) {
     if (selectedFile) {
       await inspectSelectedFile(selectedFile, newSheet);
     }
-  }
-
-  function applySavedMappingTemplate(tName) {
-    setSelectedSavedTemplate(tName);
-    const found = savedMappings.find((m) => m.template_name === tName);
-    if (!found || !found.mapping) return;
-    const m = found.mapping;
-    if (m.entity_scope) setEntityScope(m.entity_scope);
-
-    const hasHeader = (col) =>
-      col && detectedColumns.includes(col) ? col : null;
-
-    setColumnMapping((prev) => ({
-      unique_key_column: hasHeader(m.unique_key_column) || prev.unique_key_column,
-      farmer_name_column: hasHeader(m.farmer_name_column) || "__none__",
-      phone_column: hasHeader(m.phone_column) || "__none__",
-      gps_column: hasHeader(m.gps_column) || "__none__",
-      gps_lat_column: hasHeader(m.gps_lat_column) || "__none__",
-      gps_lon_column: hasHeader(m.gps_lon_column) || "__none__",
-      plot_size_column: hasHeader(m.plot_size_column) || "__none__",
-      date_column: hasHeader(m.date_column) || "__none__",
-      agent_id_column: hasHeader(m.agent_id_column) || "__none__",
-      agent_name_column: hasHeader(m.agent_name_column) || "__none__",
-      agent_contact_column: hasHeader(m.agent_contact_column) || "__none__",
-      country_column: hasHeader(m.country_column) || "__none__",
-      state_column: hasHeader(m.state_column) || "__none__",
-      lga_column: hasHeader(m.lga_column) || "__none__",
-      fallback_countries: Array.isArray(m.fallback_countries)
-        ? m.fallback_countries
-        : prev.fallback_countries || [],
-    }));
   }
 
   async function handleLoadKoboAssets() {
@@ -1365,7 +1306,6 @@ export default function UploadWorkspace({ initialRunId = "" }) {
         detectedColumns,
         columnMapping,
         gpsMode,
-        templateName,
         koboServerUrl,
         koboAssetUid,
         koboPreviewInfo,
@@ -1389,9 +1329,6 @@ export default function UploadWorkspace({ initialRunId = "" }) {
       formData.append("columnMapping", JSON.stringify(effectiveMapping));
       if (activeSheetToSave) {
         formData.append("sheetName", activeSheetToSave);
-      }
-      if (templateName.trim()) {
-        formData.append("templateName", templateName.trim());
       }
 
       if (isKoboLive) {
@@ -1529,7 +1466,15 @@ export default function UploadWorkspace({ initialRunId = "" }) {
         <nav className="fcx-crumbs" aria-label="Breadcrumb">
           <span>Data</span>
           <span aria-hidden="true">/</span>
-          <span aria-current="page">Check data</span>
+          {editingRunId ? (
+            <>
+              <span>Check data</span>
+              <span aria-hidden="true">/</span>
+              <span aria-current="page">Edit settings</span>
+            </>
+          ) : (
+            <span aria-current="page">Check data</span>
+          )}
         </nav>
         <div className="cd-header-row">
           <div>
@@ -1538,11 +1483,11 @@ export default function UploadWorkspace({ initialRunId = "" }) {
                 ? `Edit settings: ${editingRunMeta?.projectName || projectName || "Dataset"}`
                 : "Check your survey data"}
             </h1>
-            <p className="fcx-tagline">
-              {editingRunId
-                ? "Change any step (source, column matches, or scoring rules) and save to re-score this exact dataset."
-                : "Monitor connected datasets or bring in a new source to score quality in minutes."}
-            </p>
+            {!editingRunId && (
+              <p className="fcx-tagline">
+                Monitor connected datasets or bring in a new source to score quality in minutes.
+              </p>
+            )}
           </div>
           {isShowingLiveView && (
             <button
@@ -1558,9 +1503,15 @@ export default function UploadWorkspace({ initialRunId = "" }) {
           )}
           {!isShowingLiveView && editingRunId && (
             <div className="cd-header-actions">
+              <Link
+                href={`/dqa-score?runId=${encodeURIComponent(editingRunId)}`}
+                className="secondary-btn"
+              >
+                &larr; Back to Quality Score
+              </Link>
               <button
                 type="button"
-                className="secondary-btn"
+                className="cd-add-btn"
                 onClick={() => {
                   resetWorkspaceForNewCheck();
                   setShowNewDataForm(true);
@@ -1569,12 +1520,6 @@ export default function UploadWorkspace({ initialRunId = "" }) {
               >
                 + Start new check
               </button>
-              <Link
-                href={`/dqa-score?runId=${encodeURIComponent(editingRunId)}`}
-                className="secondary-btn"
-              >
-                &lt;- Back to Quality Score
-              </Link>
             </div>
           )}
           {!isShowingLiveView && !editingRunId && liveRuns.length > 0 && (
@@ -1587,7 +1532,7 @@ export default function UploadWorkspace({ initialRunId = "" }) {
                 setShowNewDataForm(false);
               }}
             >
-              &lt;- Back to Live datasets
+              &larr; Back to Live datasets
             </button>
           )}
         </div>
@@ -2356,27 +2301,6 @@ export default function UploadWorkspace({ initialRunId = "" }) {
                           ))}
                         </div>
                       </div>
-
-                      {savedMappings.length > 0 && (
-                        <div className="field-group">
-                          <label htmlFor="saved-template-select" className="field-label">
-                            Use saved column matches
-                          </label>
-                          <select
-                            id="saved-template-select"
-                            className="saas-select"
-                            value={selectedSavedTemplate}
-                            onChange={(e) => applySavedMappingTemplate(e.target.value)}
-                          >
-                            <option value="">None (we matched columns automatically)</option>
-                            {savedMappings.map((m) => (
-                              <option key={m.template_name} value={m.template_name}>
-                                {m.template_name}
-                              </option>
-                            ))}
-                          </select>
-                        </div>
-                      )}
                     </div>
                   ) : (
                     <div className="preanalysis-banner">
@@ -2753,20 +2677,6 @@ export default function UploadWorkspace({ initialRunId = "" }) {
                         )}
                       </>
                     )}
-
-                    <div className="field-group">
-                      <label htmlFor="save-template-name" className="field-label">
-                        Save these matches for next time (optional)
-                      </label>
-                      <input
-                        type="text"
-                        id="save-template-name"
-                        className="saas-input"
-                        placeholder="e.g. Kano maize survey"
-                        value={templateName}
-                        onChange={(e) => setTemplateName(e.target.value)}
-                      />
-                    </div>
                   </div>
                 </div>
 

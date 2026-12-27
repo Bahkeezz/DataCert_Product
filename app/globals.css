@@ -6415,10 +6415,10 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
 /* ---------- Check data: live datasets table & header ---------- */
 .app-canvas-inner:has(> .check-data-shell) { max-width: 1120px; }
 .check-data-shell { gap: 20px; }
-.check-data-shell .upload-studio-wrap { max-width: 860px; margin: 0; }
+.check-data-shell .upload-studio-wrap { max-width: 100%; margin: 0; }
 .cd-header-row {
   display: flex;
-  align-items: flex-end;
+  align-items: center;
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
@@ -7429,6 +7429,12 @@ a.btn-primary-cta, a.btn-primary-cta:hover { text-decoration: none; }
   align-items: center;
   gap: 10px;
   flex-wrap: wrap;
+}
+.cd-header-actions .secondary-btn,
+.cd-header-actions .cd-add-btn {
+  height: 40px;
+  min-height: 40px;
+  border-radius: 8px;
 }
 .dqs-title-wrap {
   display: inline-flex;
