@@ -34,6 +34,7 @@ export default function AreaMap({ cc, level, state = null, highlight = null, are
   const boxRef = useRef(null);
   const mapRef = useRef(null);
   const layerRef = useRef(null);
+  const boundsRef = useRef(null);
   const LRef = useRef(null);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState("");
@@ -44,6 +45,7 @@ export default function AreaMap({ cc, level, state = null, highlight = null, are
 
   useEffect(() => {
     let cancelled = false;
+    let ro = null;
     (async () => {
       try {
         const L = (await import("leaflet")).default;
@@ -58,6 +60,16 @@ export default function AreaMap({ cc, level, state = null, highlight = null, are
         map.attributionControl.addAttribution("Boundaries: geoBoundaries");
         LRef.current = L;
         mapRef.current = map;
+        if (typeof ResizeObserver !== "undefined" && boxRef.current) {
+          ro = new ResizeObserver(() => {
+            if (!mapRef.current) return;
+            mapRef.current.invalidateSize({ animate: false });
+            if (boundsRef.current?.isValid()) {
+              mapRef.current.fitBounds(boundsRef.current, { animate: false });
+            }
+          });
+          ro.observe(boxRef.current);
+        }
         setReady(true);
       } catch {
         if (!cancelled) setError("The map couldn't load.");
@@ -65,6 +77,7 @@ export default function AreaMap({ cc, level, state = null, highlight = null, are
     })();
     return () => {
       cancelled = true;
+      ro?.disconnect();
       if (mapRef.current) {
         mapRef.current.remove();
         mapRef.current = null;
@@ -156,13 +169,18 @@ export default function AreaMap({ cc, level, state = null, highlight = null, are
           ? layer
           : L.geoJSON({ type: "FeatureCollection", features: inData });
       const bounds = fitLayer.getBounds();
-      if (bounds.isValid()) map.fitBounds(bounds.pad(0.05));
+      if (bounds.isValid()) {
+        const padded = bounds.pad(0.06);
+        boundsRef.current = padded;
+        map.invalidateSize({ animate: false });
+        map.fitBounds(padded, { animate: false });
+      }
     })();
     return () => {
       cancelled = true;
     };
     // areaStyle is read through a ref; styleKey says when what it shows has changed
-  }, [ready, cc, level, state, highlight, styleKey]);
+  }, [ready, cc, level, state, highlight, styleKey, height]);
 
   return (
     <div className="area-map-frame">
