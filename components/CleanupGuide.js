@@ -88,7 +88,13 @@ function toInternational(local, cc) {
 export default function CleanupGuide({ run, onApplied, onError }) {
   const mapping = run?.column_mapping || {};
   const cleanup = mapping.cleanup;
-  const columns = useMemo(() => (Array.isArray(cleanup?.columns) ? cleanup.columns : []), [cleanup]);
+  const columns = useMemo(
+    () =>
+      Array.isArray(cleanup?.columns)
+        ? [...cleanup.columns].sort((a, b) => (b.values || 0) - (a.values || 0) || (b.rows || 0) - (a.rows || 0))
+        : [],
+    [cleanup]
+  );
   const history = Array.isArray(mapping.cleanup_log) ? mapping.cleanup_log : [];
   const savedRules = Array.isArray(mapping.cleanup_rules) ? mapping.cleanup_rules : [];
   const platform = run?.source_config?.platform || "";
@@ -308,7 +314,7 @@ export default function CleanupGuide({ run, onApplied, onError }) {
     );
   }
 
-  const maxRows = Math.max(1, ...columns.map((c) => c.rows));
+  const maxValues = Math.max(1, ...columns.map((c) => c.values || 0));
 
   return (
     <div className="cg-wrap">
@@ -386,10 +392,16 @@ export default function CleanupGuide({ run, onApplied, onError }) {
                     </small>
                   </span>
                   <span className="cg-meter" aria-hidden="true">
-                    <i style={{ width: `${(col.rows / maxRows) * 100}%` }} />
+                    <i
+                      style={{
+                        width: `${((col.values || 0) / maxValues) * 100}%`,
+                        minWidth: col.values > 0 ? "4px" : 0,
+                      }}
+                    />
                   </span>
                   <span className="cg-count tabular-nums">
-                    <strong>{fmtInt(col.rows)}</strong> rows · {fmtInt(col.values)} {col.values === 1 ? "value" : "values"}
+                    <strong>{fmtInt(col.values)}</strong> {col.values === 1 ? "value" : "values"} · {fmtInt(col.rows)}{" "}
+                    {col.rows === 1 ? "row" : "rows"}
                   </span>
                   <svg className="cg-caret" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
                     <polyline points="6 9 12 15 18 9" />
