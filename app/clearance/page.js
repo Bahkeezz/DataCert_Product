@@ -684,7 +684,7 @@ export default function ClearanceReportPage() {
   const heldTotal = tabCounts.pending_review + tabCounts.return_to_field;
 
   return (
-    <main id="main-content" className="workspace-stack" tabIndex={-1}>
+    <main id="main-content" className="workspace-stack clr-shell" tabIndex={-1}>
       {renderPageHeader()}
 
       {/* Summary KPI cards + Instant Export / Share bar */}
@@ -802,7 +802,7 @@ export default function ClearanceReportPage() {
               type="search"
               aria-label="Search agents by name, ID, phone or email"
               className="saas-input"
-              placeholder="Search name, ID, phone or email"
+              placeholder="Search name, ID or phone"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
             />
