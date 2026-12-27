@@ -291,10 +291,6 @@ export default function HomeDashboard({ userName = "" }) {
               <br />
               Pay the right agents.
             </h2>
-            <p className="hd-hero-text">
-              DataCert scores every survey row, tells agents what to correct, and shows which
-              agents are ready to be paid.
-            </p>
             {data && (
               <span className="hd-hero-stat">
                 <Icon name="bars" size={16} />
@@ -321,36 +317,35 @@ export default function HomeDashboard({ userName = "" }) {
               {gate && <span className={`hd-pill hd-pill-${gate.tone}`}>{gate.label}</span>}
             </div>
             <div className="hd-score-row">
-              <span className="hd-score-value tabular-nums">{latest ? pct(latest.score) : "—"}</span>
-              {change != null && change !== 0 && (
-                <span className={`hd-trend ${change < 0 ? "hd-trend-down" : ""}`}>
-                  <Icon name="trend" size={30} />
-                  <span>
-                    {change > 0 ? "+" : ""}
-                    {change.toFixed(1)}% this week
+              <div className="hd-score-main">
+                <span className="hd-score-value tabular-nums">{latest ? pct(latest.score) : "—"}</span>
+                {change != null && change !== 0 && (
+                  <span className={`hd-trend ${change < 0 ? "hd-trend-down" : ""}`}>
+                    <Icon name="trend" size={24} />
+                    <span>
+                      {change > 0 ? "+" : ""}
+                      {change.toFixed(1)}% this week
+                    </span>
                   </span>
-                </span>
+                )}
+              </div>
+              {latest?.id && (
+                <Link
+                  href={`/dqa-score?runId=${encodeURIComponent(latest.id)}`}
+                  className="hd-score-cta"
+                >
+                  View report →
+                </Link>
               )}
             </div>
             <div className="hd-score-chips">
               {DIMENSIONS.map((d) => (
                 <span key={d.key} className="hd-chip">
-                  <Icon name="check" size={14} />
                   {d.label}
                   {dimScores[d.key] != null && ` ${Math.round(dimScores[d.key])}%`}
                 </span>
               ))}
             </div>
-            {latest?.id && (
-              <div className="hd-score-foot">
-                <Link
-                  href={`/dqa-score?runId=${encodeURIComponent(latest.id)}`}
-                  className="hd-score-cta"
-                >
-                  View full report →
-                </Link>
-              </div>
-            )}
           </div>
         </section>
 
