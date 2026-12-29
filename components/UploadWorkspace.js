@@ -1532,7 +1532,7 @@ export default function UploadWorkspace({ initialRunId = "" }) {
                 setShowNewDataForm(false);
               }}
             >
-              &larr; Back to Live datasets
+              &larr; Back to Active datasets
             </button>
           )}
         </div>
@@ -1548,7 +1548,7 @@ export default function UploadWorkspace({ initialRunId = "" }) {
         <ActiveData live={liveRuns} onRefreshList={loadLiveRuns} />
       ) : !liveLoaded && !showNewDataForm ? (
         <div className="ld-loading-card" aria-busy="true">
-          Loading connected datasets...
+          Loading active datasets...
         </div>
       ) : (
         <div className="upload-studio-wrap">

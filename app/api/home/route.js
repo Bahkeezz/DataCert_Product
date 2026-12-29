@@ -14,19 +14,16 @@ const LIVE_PLATFORMS = [
   "athena",
 ];
 
-// The latest check for each live source that has not been closed (a source checked twice counts once).
-function liveRunsQuery(userId) {
+// All active (unclosed) checks: both live sources and uploaded Excel/CSV files.
+function activeRunsQuery(userId) {
   return sql`
-    SELECT * FROM (
-      SELECT DISTINCT ON (source_config::text)
-        id, project_name, source_config, unique_key_field, last_synced_at, created_at,
-        readiness_score, gate_status, total_rows, column_mapping
-      FROM dqa_runs
-      WHERE user_id = ${userId}::uuid
-        AND source_config->>'platform' = ANY(${LIVE_PLATFORMS})
-      ORDER BY source_config::text, created_at DESC
-    ) latest
-    WHERE COALESCE((latest.column_mapping->>'is_closed')::boolean, false) = false
+    SELECT
+      id, project_name, source_config, source_platform, source_type,
+      unique_key_field, last_synced_at, created_at,
+      readiness_score, gate_status, total_rows, column_mapping
+    FROM dqa_runs
+    WHERE user_id = ${userId}::uuid
+      AND COALESCE((column_mapping->>'is_closed')::boolean, false) = false
     ORDER BY COALESCE(last_synced_at, created_at) DESC
   `;
 }
@@ -57,7 +54,7 @@ async function loadCounts(userId) {
       `,
       [{ n: 0 }]
     ),
-    safe(liveRunsQuery(userId), []),
+    safe(activeRunsQuery(userId), []),
     safe(
       sql`
         SELECT
@@ -93,18 +90,19 @@ export async function GET(request) {
   try {
     const params = new URL(request.url).searchParams;
     if (params.get("live") === "1") {
-      const live = await safe(liveRunsQuery(user.id), []);
+      const live = await safe(activeRunsQuery(user.id), []);
       return NextResponse.json({
         live: live.map((r) => ({
           id: r.id,
           project_name: r.project_name,
           // Only what the page needs; never keys or tokens.
           source_config: {
-            platform: r.source_config?.platform,
-            sheetName: r.source_config?.sheetName || null,
+            platform: r.source_config?.platform || r.source_platform || "excel_csv",
+            sheetName: r.source_config?.sheetName || r.column_mapping?.sheet_name || null,
             database: r.source_config?.database || null,
             table: r.source_config?.table || null,
           },
+          file_name: r.column_mapping?.file_name || null,
           unique_key_field: r.unique_key_field || null,
           last_synced_at: r.last_synced_at,
           created_at: r.created_at,

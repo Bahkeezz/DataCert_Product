@@ -34,18 +34,34 @@ function timeAgo(value) {
   return `${days} ${days === 1 ? "day" : "days"} ago`;
 }
 
+const LIVE_PLATFORMS = new Set([
+  "kobotoolbox_api",
+  "google_sheets",
+  "google_forms",
+  "zoho_sheet",
+  "zoho_forms",
+  "athena",
+]);
+
 function datasetSubtitle(run) {
   if (run.source_config?.table) {
     return run.source_config?.database
       ? `Table: ${run.source_config.database}.${run.source_config.table}`
       : `Table: ${run.source_config.table}`;
   }
+  if (run.file_name) {
+    return run.source_config?.sheetName
+      ? `${run.file_name} (${run.source_config.sheetName})`
+      : run.file_name;
+  }
+  if (run.source_config?.sheetName) return `Sheet: ${run.source_config.sheetName}`;
   if (run.unique_key_field) return `Key: ${run.unique_key_field}`;
-  return "Live source";
+  return "Uploaded dataset";
 }
 
 function SourceBadge({ platform }) {
-  const meta = SOURCE_META[platform] || { label: "CSV Upload", icon: "file" };
+  const isLive = LIVE_PLATFORMS.has(platform);
+  const meta = SOURCE_META[platform] || { label: "CSV / Excel", icon: "file" };
   return (
     <span className="ld-source">
       {meta.logo ? (
@@ -63,6 +79,7 @@ function SourceBadge({ platform }) {
         </svg>
       )}
       <span>{meta.label}</span>
+      {isLive && <span className="ld-live-chip">Live</span>}
     </span>
   );
 }
@@ -121,17 +138,17 @@ export default function ActiveData({ live = [], onRefreshList }) {
 
   const rangeLabel =
     live.length <= PAGE_SIZE
-      ? `Showing ${live.length} of ${live.length} live datasets`
-      : `Showing ${startIdx + 1}-${startIdx + pageRows.length} of ${live.length} live datasets`;
+      ? `Showing ${live.length} of ${live.length} active datasets`
+      : `Showing ${startIdx + 1}-${startIdx + pageRows.length} of ${live.length} active datasets`;
 
   return (
     <section className="ld-section" aria-labelledby="active-data-title">
       <div className="ld-section-head">
         <h2 id="active-data-title" className="ld-section-title">
           <span className="active-data-dot" aria-hidden="true" />
-          <span>Live datasets</span>
+          <span>Active datasets</span>
         </h2>
-        <span className="ld-tab-count">{live.length} live</span>
+        <span className="ld-tab-count">{live.length} active</span>
       </div>
 
       {notice && (
@@ -152,7 +169,7 @@ export default function ActiveData({ live = [], onRefreshList }) {
                 <th scope="col">Source</th>
                 <th scope="col">Rows</th>
                 <th scope="col">Quality Score</th>
-                <th scope="col">Last Synced</th>
+                <th scope="col">Last Checked</th>
                 <th scope="col" className="ld-actions-head">Actions</th>
               </tr>
             </thead>
