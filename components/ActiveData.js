@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import Link from "next/link";
-import RefreshButton from "./RefreshButton";
+import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import ExportMenu from "./ExportMenu";
+import { isLiveRun } from "./RefreshButton";
 
 const PAGE_SIZE = 5;
 
@@ -34,33 +35,22 @@ function timeAgo(value) {
   return `${days} ${days === 1 ? "day" : "days"} ago`;
 }
 
-const LIVE_PLATFORMS = new Set([
-  "kobotoolbox_api",
-  "google_sheets",
-  "google_forms",
-  "zoho_sheet",
-  "zoho_forms",
-  "athena",
-]);
-
 function datasetSubtitle(run) {
   if (run.source_config?.table) {
     return run.source_config?.database
       ? `Table: ${run.source_config.database}.${run.source_config.table}`
       : `Table: ${run.source_config.table}`;
   }
-  if (run.file_name) {
-    return run.source_config?.sheetName
-      ? `${run.file_name} (${run.source_config.sheetName})`
-      : run.file_name;
+  if (run.source_config?.sheetName && run.source_config.sheetName !== "Sheet1") {
+    return `Sheet: ${run.source_config.sheetName}`;
   }
-  if (run.source_config?.sheetName) return `Sheet: ${run.source_config.sheetName}`;
-  if (run.unique_key_field) return `Key: ${run.unique_key_field}`;
-  return "Uploaded dataset";
+  if (run.unique_key_field && run.unique_key_field !== "farmer_id") {
+    return `Key: ${run.unique_key_field}`;
+  }
+  return "";
 }
 
 function SourceBadge({ platform }) {
-  const isLive = LIVE_PLATFORMS.has(platform);
   const meta = SOURCE_META[platform] || { label: "CSV / Excel", icon: "file" };
   return (
     <span className="ld-source">
@@ -79,19 +69,36 @@ function SourceBadge({ platform }) {
         </svg>
       )}
       <span>{meta.label}</span>
-      {isLive && <span className="ld-live-chip">Live</span>}
     </span>
   );
 }
 
 /**
- * Live datasets monitor table shown on Check data when live sources exist.
+ * Active datasets table shown on Check data.
  */
 export default function ActiveData({ live = [], onRefreshList }) {
+  const router = useRouter();
   const [notice, setNotice] = useState(null);
   const [page, setPage] = useState(1);
   const [closingId, setClosingId] = useState(null);
+  const [refreshingId, setRefreshingId] = useState(null);
+  const [askRun, setAskRun] = useState(null);
+  const [secretA, setSecretA] = useState("");
+  const [secretB, setSecretB] = useState("");
+  const dialogRef = useRef(null);
   const [, forceTick] = useState(0);
+
+  useEffect(() => {
+    const t = setInterval(() => forceTick((n) => n + 1), 60000);
+    return () => clearInterval(t);
+  }, []);
+
+  useEffect(() => {
+    const d = dialogRef.current;
+    if (!d) return;
+    if (askRun && !d.open) d.showModal();
+    if (!askRun && d.open) d.close();
+  }, [askRun]);
 
   async function handleCloseRun(run) {
     setClosingId(run.id);
@@ -126,10 +133,72 @@ export default function ActiveData({ live = [], onRefreshList }) {
     }
   }
 
-  useEffect(() => {
-    const t = setInterval(() => forceTick((n) => n + 1), 60000);
-    return () => clearInterval(t);
-  }, []);
+  async function doRefreshRun(run, secrets = {}) {
+    setRefreshingId(run.id);
+    setNotice(null);
+    try {
+      const res = await fetch(`/api/dqa-runs/${encodeURIComponent(run.id)}/refresh`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(secrets),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (data.needs) {
+          setSecretA("");
+          setSecretB("");
+          setAskRun(run);
+          return;
+        }
+        setNotice({
+          ok: false,
+          text: data.error || "We couldn't refresh this check. Try again.",
+        });
+        return;
+      }
+      setAskRun(null);
+      setSecretA("");
+      setSecretB("");
+      setNotice({
+        ok: true,
+        text: data?.message || `${run.project_name} is up to date.`,
+      });
+      window.dispatchEvent(new Event("datacert-runs-updated"));
+      onRefreshList?.();
+    } catch {
+      setNotice({
+        ok: false,
+        text: "We couldn't reach DataCert to refresh this check.",
+      });
+    } finally {
+      setRefreshingId(null);
+    }
+  }
+
+  function handleRefreshClick(run) {
+    const platform = run?.source_config?.platform;
+    if (platform === "kobotoolbox_api" || platform === "athena") {
+      setSecretA("");
+      setSecretB("");
+      setAskRun(run);
+      return;
+    }
+    doRefreshRun(run);
+  }
+
+  function handleSecretSubmit(e) {
+    e.preventDefault();
+    if (!askRun) return;
+    const isKobo = askRun?.source_config?.platform === "kobotoolbox_api";
+    if (isKobo) {
+      doRefreshRun(askRun, { koboApiToken: secretA.trim() });
+    } else {
+      doRefreshRun(askRun, {
+        athenaAccessKeyId: secretA.trim(),
+        athenaSecretAccessKey: secretB.trim(),
+      });
+    }
+  }
 
   const totalPages = Math.max(1, Math.ceil(live.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -177,11 +246,20 @@ export default function ActiveData({ live = [], onRefreshList }) {
               {pageRows.map((run) => {
                 const gate = GATE[run.gate_status] || GATE.red;
                 const syncedAt = run.last_synced_at || run.created_at;
+                const subtitle = datasetSubtitle(run);
+                const canRefresh = isLiveRun(run);
+                const scoreHref = `/dqa-score?runId=${encodeURIComponent(run.id)}`;
+                const settingsHref = `/check-data?runId=${encodeURIComponent(run.id)}`;
+
                 return (
-                  <tr key={run.id}>
+                  <tr
+                    key={run.id}
+                    className="history-row-clickable"
+                    onClick={() => router.push(scoreHref)}
+                  >
                     <td>
                       <div className="ld-dataset-name">{run.project_name}</div>
-                      <div className="ld-dataset-sub">{datasetSubtitle(run)}</div>
+                      {subtitle && <div className="ld-dataset-sub">{subtitle}</div>}
                     </td>
                     <td>
                       <SourceBadge platform={run.source_config?.platform} />
@@ -200,41 +278,46 @@ export default function ActiveData({ live = [], onRefreshList }) {
                     <td className="ld-synced-cell tabular-nums" title={syncedAt ? new Date(syncedAt).toLocaleString() : ""}>
                       {timeAgo(syncedAt)}
                     </td>
-                    <td className="ld-actions-cell">
-                      <div className="ld-actions">
-                        <RefreshButton
-                          run={run}
-                          hideTimestamp
-                          onRefreshed={(data) => {
-                            setNotice({
-                              ok: true,
-                              text: data?.message || `${run.project_name} is up to date.`,
-                            });
-                            onRefreshList?.();
-                          }}
-                          onError={(msg) => setNotice({ ok: false, text: msg })}
-                        />
-                        <Link
-                          href={`/check-data?runId=${encodeURIComponent(run.id)}`}
-                          className="ld-action-link"
-                        >
-                          Settings
-                        </Link>
-                        <Link
-                          href={`/dqa-score?runId=${encodeURIComponent(run.id)}`}
-                          className="ld-open-btn"
-                        >
-                          Open score
-                        </Link>
-                        <button
-                          type="button"
-                          className="ld-close-btn"
-                          disabled={closingId === run.id}
-                          onClick={() => handleCloseRun(run)}
-                        >
-                          {closingId === run.id ? "Closing..." : "Close"}
-                        </button>
-                      </div>
+                    <td
+                      className="ld-actions-cell"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <ExportMenu
+                        label="⋯"
+                        ariaLabel={`Actions for ${run.project_name}`}
+                        triggerIcon={null}
+                        triggerClassName="neutral-btn row-actions-btn history-more-btn"
+                        floating
+                        showCaret={false}
+                        items={[
+                          {
+                            label: "Open score",
+                            icon: "eye",
+                            href: scoreHref,
+                          },
+                          ...(canRefresh
+                            ? [
+                                {
+                                  label: refreshingId === run.id ? "Refreshing…" : "Refresh",
+                                  icon: "refresh",
+                                  disabled: refreshingId === run.id,
+                                  onSelect: () => handleRefreshClick(run),
+                                },
+                              ]
+                            : []),
+                          {
+                            label: "Settings",
+                            icon: "settings",
+                            href: settingsHref,
+                          },
+                          {
+                            label: closingId === run.id ? "Closing…" : "Close",
+                            icon: "close",
+                            disabled: closingId === run.id,
+                            onSelect: () => handleCloseRun(run),
+                          },
+                        ]}
+                      />
                     </td>
                   </tr>
                 );
@@ -245,7 +328,7 @@ export default function ActiveData({ live = [], onRefreshList }) {
 
         <div className="ld-footer">
           <span className="ld-footer-summary">{rangeLabel}</span>
-          <div className="ld-pagination" role="navigation" aria-label="Live datasets pagination">
+          <div className="ld-pagination" role="navigation" aria-label="Active datasets pagination">
             <button
               type="button"
               className="ld-page-btn"
@@ -270,6 +353,76 @@ export default function ActiveData({ live = [], onRefreshList }) {
           </div>
         </div>
       </div>
+
+      <dialog
+        ref={dialogRef}
+        className="app-dialog"
+        aria-labelledby="ad-refresh-title"
+        onClose={() => setAskRun(null)}
+      >
+        <form onSubmit={handleSecretSubmit} className="app-dialog-body">
+          <h2 id="ad-refresh-title" className="card-subheading">
+            {askRun?.source_config?.platform === "kobotoolbox_api"
+              ? "KoboToolbox API token"
+              : "AWS access keys"}
+          </h2>
+          {askRun?.source_config?.platform === "kobotoolbox_api" ? (
+            <div className="field-group">
+              <label htmlFor="ad-kobo-token" className="field-label">API token</label>
+              <input
+                id="ad-kobo-token"
+                type="password"
+                className="saas-input"
+                autoComplete="off"
+                value={secretA}
+                onChange={(e) => setSecretA(e.target.value)}
+                required
+              />
+            </div>
+          ) : (
+            <>
+              <div className="field-group">
+                <label htmlFor="ad-aws-key" className="field-label">AWS access key ID</label>
+                <input
+                  id="ad-aws-key"
+                  type="text"
+                  className="saas-input"
+                  autoComplete="off"
+                  value={secretA}
+                  onChange={(e) => setSecretA(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="field-group">
+                <label htmlFor="ad-aws-secret" className="field-label">AWS secret access key</label>
+                <input
+                  id="ad-aws-secret"
+                  type="password"
+                  className="saas-input"
+                  autoComplete="off"
+                  value={secretB}
+                  onChange={(e) => setSecretB(e.target.value)}
+                  required
+                />
+              </div>
+            </>
+          )}
+          <p className="field-hint">Used once to fetch new rows. Not saved.</p>
+          <div className="app-dialog-actions">
+            <button type="button" className="neutral-btn" onClick={() => setAskRun(null)}>
+              Cancel
+            </button>
+            <button
+              type="submit"
+              className="btn-primary-cta"
+              style={{ width: "auto" }}
+              disabled={refreshingId === askRun?.id}
+            >
+              {refreshingId === askRun?.id ? "Refreshing..." : "Refresh now"}
+            </button>
+          </div>
+        </form>
+      </dialog>
     </section>
   );
 }
